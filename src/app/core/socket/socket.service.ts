@@ -6,7 +6,7 @@ import type {
   ProtocolError,
   ServerToClientEvents,
   SessionHelloPayload,
-} from '@contracts/protocol';
+} from '@core/server-contracts/protocol';
 
 import { APP_CONFIG, resolveUrl } from '@core/config/app-config';
 

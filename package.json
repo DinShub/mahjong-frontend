@@ -1,12 +1,13 @@
 {
   "name": "@mahjong/frontend",
   "version": "0.1.0",
+  "type": "module",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit && tsc -p tsconfig.pure.json --noEmit && tsc -p tsconfig.pure-spec.json --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
@@ -16,12 +17,11 @@
     "test:cov": "vitest run --coverage",
     "e2e": "playwright test",
     "e2e:ui": "playwright test --ui",
-    "sync:contracts": "node scripts/sync-contracts.mjs",
-    "check:contracts": "node scripts/sync-contracts.mjs --check",
-    "sync:fixtures": "node scripts/sync-fixtures.mjs",
-    "check:fixtures": "node scripts/sync-fixtures.mjs --check",
     "build:tiles": "node scripts/build-tile-sprite.mjs",
-    "check:tiles": "node scripts/build-tile-sprite.mjs --check"
+    "check:tiles": "node scripts/build-tile-sprite.mjs --check",
+    "corpus:fetch": "tsx scripts/fetch-corpus.ts",
+    "corpus:gate": "tsx scripts/conformance-gate.ts",
+    "bots:soak": "tsx scripts/soak.ts"
   },
   "private": true,
   "dependencies": {
@@ -56,6 +56,7 @@
     "prettier": "^3.9.6",
     "socket.io": "^4.8.3",
     "svgo": "^4.0.2",
+    "tsx": "^4.23.15",
     "typescript": "~5.7.2",
     "typescript-eslint": "^8.65.0",
     "vitest": "^3.2.7"

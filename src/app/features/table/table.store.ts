@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 
 import type { GameLength, Seat } from '@contracts/actions';
-import type { Ack, ClientToServerEvents } from '@contracts/protocol';
+import type { Ack, ClientToServerEvents } from '@core/server-contracts/protocol';
 import type { SeatConfig, TableState } from '@contracts/views';
 
 import { AuthService } from '@core/auth/auth.service';

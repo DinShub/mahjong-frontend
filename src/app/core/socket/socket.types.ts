@@ -2,7 +2,7 @@ import { InjectionToken } from '@angular/core';
 import { io } from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
 
-import type { ClientToServerEvents, ServerToClientEvents } from '@contracts/protocol';
+import type { ClientToServerEvents, ServerToClientEvents } from '@core/server-contracts/protocol';
 
 /** The client's view of a socket.io socket, typed by the contract's event maps. */
 export type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;

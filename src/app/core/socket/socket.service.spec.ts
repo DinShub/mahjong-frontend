@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PROTOCOL_VERSION } from '@contracts/protocol';
-import type { ProtocolError, SessionHelloPayload } from '@contracts/protocol';
+import { PROTOCOL_VERSION } from '@core/server-contracts/protocol';
+import type { ProtocolError, SessionHelloPayload } from '@core/server-contracts/protocol';
 
 import { APP_CONFIG, buildAppConfig } from '@core/config/app-config';
 

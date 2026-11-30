@@ -4,9 +4,9 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AuthUser } from '@contracts/auth';
-import { PROTOCOL_VERSION } from '@contracts/protocol';
-import type { ProtocolError, SessionHelloPayload } from '@contracts/protocol';
+import type { AuthUser } from '@core/server-contracts/auth';
+import { PROTOCOL_VERSION } from '@core/server-contracts/protocol';
+import type { ProtocolError, SessionHelloPayload } from '@core/server-contracts/protocol';
 
 import { AuthError, AuthService } from '@core/auth/auth.service';
 import { APP_CONFIG, buildAppConfig } from '@core/config/app-config';

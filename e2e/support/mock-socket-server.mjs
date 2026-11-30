@@ -37,7 +37,7 @@ const ORIGINS = ['http://localhost:4300', 'http://127.0.0.1:4300'];
 // ---------------------------------------------------------------------------
 
 /** `replay.json` is [M5]'s whole-game log, not a per-hand wire fixture — see below. */
-const NOT_WIRE_FIXTURES = new Set(['manifest.json', 'replay.json']);
+const NOT_WIRE_FIXTURES = new Set(['replay.json']);
 
 const fixtures = new Map();
 for (const name of readdirSync(FIXTURE_DIR)) {

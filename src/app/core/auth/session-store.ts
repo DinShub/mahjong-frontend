@@ -1,6 +1,6 @@
 import { InjectionToken } from '@angular/core';
 
-import type { AuthResponse, AuthUser } from '@contracts/auth';
+import type { AuthResponse, AuthUser } from '@core/server-contracts/auth';
 
 /**
  * Where the session lives between page loads.

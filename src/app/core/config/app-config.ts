@@ -1,6 +1,6 @@
 import { InjectionToken } from '@angular/core';
 
-import { PROTOCOL_VERSION } from '@contracts/protocol';
+import { PROTOCOL_VERSION } from '@core/server-contracts/protocol';
 
 import { environment } from '@env';
 

@@ -1,5 +1,11 @@
 # mahjong-frontend
 
+> **Mid-pivot (2026-11).** This repo is becoming the whole app: a single-player Riichi trainer that
+> runs entirely in the browser (`SPEC.md` and `TASKS.md` in the parent `mahjong-app` repo). As of
+> M0.10 the engine, the bots, the conformance gate and the soak live here (`src/engine/`,
+> `src/bots/`, `test/`, `scripts/`). The socket, auth, lobby and table code below is still present
+> and is removed in M0.15; the multiplayer version is frozen at tag `v1-multiplayer-final`.
+
 Angular client for the Riichi Mahjong app. Its own git repository; the specs live in the parent
 `mahjong-app` repo under `docs/`.
 
@@ -11,8 +17,6 @@ in a few hundred lines (`docs/07-frontend.md` §1).
 
 ```bash
 npm ci
-npm run sync:contracts   # pull the wire contract from ../backend
-npm run sync:fixtures    # pull the recorded games the tests replay
 npm start                # http://localhost:4200
 ```
 
@@ -25,24 +29,38 @@ a real socket handshake, and "Play as guest" leads to a lobby, a table and a gam
 | -------------------------------------- | -------------------------------------------------------------- |
 | `npm start`                            | `ng serve` on :4200                                            |
 | `npm run build`                        | production bundle into `dist/`                                 |
-| `npm run typecheck`                    | `tsc --noEmit` over the app, the specs and the e2e suite       |
+| `npm run typecheck`                    | `tsc --noEmit` over the app, its specs, e2e, and the pure code |
 | `npm run lint` / `lint:fix`            | eslint (flat config, angular-eslint incl. template a11y rules) |
 | `npm run format` / `format:check`      | prettier                                                       |
-| `npm test` / `test:watch` / `test:cov` | vitest (jsdom, Angular via `@analogjs/vite-plugin-angular`)    |
+| `npm test` / `test:watch` / `test:cov` | vitest: `app` (jsdom + Angular) and `pure` (Node) projects     |
 | `npm run e2e` / `e2e:ui`               | Playwright against the mock socket server                      |
-| `npm run sync:contracts`               | copy the contract from the backend                             |
-| `npm run check:contracts`              | fail if the contract was edited or is behind the backend       |
-| `npm run sync:fixtures`                | copy the recorded games from the backend                       |
-| `npm run check:fixtures`               | fail if the fixtures were edited or are behind the backend     |
+| `npm run corpus:fetch`                 | download the Tenhou corpus into `test/corpus/cache/` (~20 min) |
+| `npm run corpus:gate`                  | the full conformance gate: ≥ 10 000 hands, zero divergence     |
+| `npm run bots:soak`                    | bot self-play with every engine invariant on                   |
 | `npm run build:tiles`                  | assemble `public/tiles/traditional.svg` from `vendor/`         |
 | `npm run check:tiles`                  | fail if the tile sheet has drifted from the vendored art       |
 
 ## Layout
 
 ```
+src/
+├── contracts/       tile ids, actions, events, PlayerView, project()     pure TS, source
+├── engine/          ported verbatim from mahjong-backend                 pure TS
+├── bots/            baseline_v1, seat agent, pacing, knobs               pure TS
+test/                corpus replay (+ committed sample), bot harness, fixtures, boundary probes
+scripts/             corpus fetch + gate, soak, tile sprite build
+types/               pure-globals.d.ts — the only host globals the pure code may use
+```
+
+**The pure boundary.** `contracts/`, `engine/`, `bots/` (and `coach/`, later) compile under
+`tsconfig.pure.json` with no DOM lib and no Node types, and eslint bans `@angular/*`, `src/app/**`
+and `node:*` imports there. `test/boundary/pure-boundary.test.ts` proves both rules fire. That is
+what lets the same code run in the page, a Web Worker and Node.
+
+```
 src/app/
 ├── core/
-│   ├── contracts/   synced from the backend — DO NOT EDIT
+│   ├── server-contracts/  auth, protocol, stats, schemas — frozen, deleted in M0.15 / M4.7
 │   ├── config/      environment handling, APP_CONFIG
 │   ├── socket/      typed socket.io wrapper, listener registry, RTT
 │   ├── auth/        session storage, refresh interceptor, guest bootstrap
@@ -71,29 +89,28 @@ src/app/
     └── yaku/        yaku names in romaji, kanji and English
 ```
 
-### Two things here are generated
+### The conformance gate
 
-`src/app/core/contracts/` is copied from the backend's `dist-contracts/` and is never edited here.
-It carries the types, the zod schemas and the constants (`PROTOCOL_VERSION`, tile helpers) — both
-sides validate with the same schemas, so a protocol mismatch is a typed error rather than
-`undefined` three layers deep.
+`test/corpus/` replays real Tenhou games through the engine and requires the same result on every
+hand. The 24 committed games in `test/corpus/sample/` run in the unit suite and on every PR; the
+full corpus (12 009 hands, downloaded by `corpus:fetch`, gitignored) runs nightly in CI and must stay
+at zero divergence. See [`test/corpus/README.md`](test/corpus/README.md).
 
-`test-fixtures/` is copied from the backend's `dist-fixtures/`: real hands the M2 soak found,
-replayed through the engine and projected for one seat, as a snapshot, the events that followed,
-and **the view the engine held at the end**. That last part is what `apply-event.spec.ts` holds the
-client's event fold to — a reference produced by the engine that passes the 12 009-hand conformance
-gate, rather than an expectation somebody typed.
+### Fixtures built from the engine
+
+`test-fixtures/` holds real hands the bot soak found (`test/bots/fixtures/`), replayed through the
+engine and projected for one seat, as a snapshot, the events that followed, and **the view the
+engine held at the end**. That last part is what `apply-event.spec.ts` holds the client's event fold
+to — a reference produced by the engine that passes the conformance gate, rather than an expectation
+somebody typed.
 
 `test-fixtures/replay.json` is the odd one out: a **whole** game rather than a hand, **unredacted**
-rather than projected, in the shape `GET /replays/:gameId` serves. It is what the replay tests fold
-and what the seed verifier is checked against.
+rather than projected. It is what the replay tests fold and what the seed verifier is checked
+against.
 
-```bash
-npm run sync:contracts -- --backend ../path/to/backend
-npm run check:contracts        # CI: fails on hand-edits and on drift
-npm run sync:fixtures
-npm run check:fixtures
-```
+`test/fixtures/wire-fixtures.test.ts` rebuilds every file from the engine on each run and fails on
+drift. After an intended engine change: `UPDATE_FIXTURES=1 npx vitest run test/fixtures`, then
+review the diff.
 
 ## Environments
 
@@ -105,13 +122,15 @@ npm run check:fixtures
 | `production`            | same origin (empty strings): the static host proxies to the backend |
 | `e2e`                   | `http://127.0.0.1:3100` — the Playwright mock server                |
 
-The protocol version is **not** an environment value: it comes from the synced contract.
+The protocol version is **not** an environment value: it comes from the frozen server contract.
 
 ## Testing
 
 | Level             | Where                         | Notes                                                       |
 | ----------------- | ----------------------------- | ----------------------------------------------------------- |
-| Unit / component  | `src/**/*.spec.ts`            | vitest + jsdom; TestBed works normally                      |
+| Unit / component  | `src/app/**/*.spec.ts`        | vitest `app` project: jsdom; TestBed works normally         |
+| Engine / bots     | `src/{contracts,engine,bots}` | vitest `pure` project, in Node, with the backend's coverage |
+| Harness / corpus  | `test/**/*.test.ts`           | bot hanchans, rare fixtures, sample corpus, wire fixtures   |
 | E2E               | `e2e/game.spec.ts`            | Playwright vs the mock, at desktop **and** phone viewports  |
 | E2E               | `e2e/around-the-game.spec.ts` | profile, history, replay, settings, ja                      |
 | Visual regression | `e2e/visual.spec.ts`          | screenshot diffs at three viewports, own Playwright project |
@@ -133,8 +152,8 @@ the pacing queue, the meld layout, and the mapping from `prompt.options` to butt
 deliberate second implementation of the engine's wall derivation — a verifier sharing code with the
 thing it verifies would prove only self-consistency. `verify-seed.spec.ts` pins it to golden values
 the backend engine produced, and `around-the-game.spec.ts` presses the button in a real browser
-against `test-fixtures/replay.json`, a whole game the backend engine actually dealt and publishes
-through `emit:fixtures`.
+against `test-fixtures/replay.json`, a whole game the engine actually dealt. (The verifier goes in
+M0.15 with the rest of the server code: with no server, there is nobody left to distrust.)
 
 ## Assets
 

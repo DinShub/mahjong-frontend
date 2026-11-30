@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import { AUTH_ROUTES } from '@contracts/auth';
+import { AUTH_ROUTES } from '@core/server-contracts/auth';
 import type {
   AuthErrorCode,
   AuthErrorResponse,
@@ -10,7 +10,7 @@ import type {
   LoginRequest,
   RegisterRequest,
   UpgradeRequest,
-} from '@contracts/auth';
+} from '@core/server-contracts/auth';
 
 import { APP_CONFIG } from '@core/config/app-config';
 

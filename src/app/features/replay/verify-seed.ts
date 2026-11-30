@@ -1,7 +1,7 @@
 import { DEAD_WALL_SIZE, TILE_COUNT, tileIdToStr } from '@contracts/tiles';
 import type { TileId, TileStr } from '@contracts/tiles';
 import type { GameEvent, Seat } from '@contracts/actions';
-import type { ReplayLog } from '@contracts/stats';
+import type { ReplayLog } from '@core/server-contracts/stats';
 
 /**
  * Independent verification of a published wall.

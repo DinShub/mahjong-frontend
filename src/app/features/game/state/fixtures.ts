@@ -5,7 +5,7 @@ import type { Action, GameEvent, Seat } from '@contracts/actions';
 import type { PlayerView } from '@contracts/views';
 
 /**
- * Loading the wire fixtures synced from the backend.
+ * Loading the wire fixtures in `test-fixtures/`, built from the engine (`test/fixtures/`).
  *
  * Test-only, and read from disk rather than `import`ed: a JSON import would drag forty thousand
  * lines of inferred literal types through `tsc` for no benefit, and these are never part of the
@@ -49,7 +49,7 @@ const FIXTURE_DIR = join(process.cwd(), 'test-fixtures');
  * is loaded by {@link loadReplayFixture}. Naming it here rather than pattern-matching means a new
  * emitted file breaks the build until someone decides which kind it is.
  */
-const NOT_WIRE_FIXTURES = new Set(['manifest.json', 'replay.json']);
+const NOT_WIRE_FIXTURES = new Set(['replay.json']);
 
 export function fixtureNames(): string[] {
   return readdirSync(FIXTURE_DIR)

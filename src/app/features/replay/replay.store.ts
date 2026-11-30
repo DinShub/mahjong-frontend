@@ -5,9 +5,9 @@ import { firstValueFrom } from 'rxjs';
 import type { GameEvent, Seat } from '@contracts/actions';
 import { project } from '@contracts/project';
 import type { Viewer } from '@contracts/project';
-import { replayLogSchema } from '@contracts/schemas';
-import { STATS_ROUTES } from '@contracts/stats';
-import type { ReplayLog } from '@contracts/stats';
+import { replayLogSchema } from '@core/server-contracts/schemas';
+import { STATS_ROUTES } from '@core/server-contracts/stats';
+import type { ReplayLog } from '@core/server-contracts/stats';
 import type { PlayerView } from '@contracts/views';
 
 import { APP_CONFIG } from '@core/config/app-config';

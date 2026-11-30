@@ -14,7 +14,7 @@ const MOCK_URL = `http://127.0.0.1:${MOCK_PORT}`;
 /**
  * E2E against a mock socket server, never against the real backend: the repos are independent and
  * a client bug must be diagnosable without standing up a database. The mock replays the backend's
- * own recorded games (`test-fixtures/`, synced from `backend/dist-fixtures/`).
+ * own recorded games (`test-fixtures/`, built from the engine by `test/fixtures/`).
  *
  * **One worker.** The mock holds a single selected fixture and a single replay, so parallel tests
  * would be picking each other's hands. Making it multi-tenant would buy a few seconds of wall

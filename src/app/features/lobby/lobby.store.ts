@@ -1,7 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 
 import type { GameLength } from '@contracts/actions';
-import type { LobbyCancelledPayload, LobbyQueueStatusPayload } from '@contracts/protocol';
+import type {
+  LobbyCancelledPayload,
+  LobbyQueueStatusPayload,
+} from '@core/server-contracts/protocol';
 
 import { SocketService } from '@core/socket/socket.service';
 

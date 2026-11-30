@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { tileIdToStr } from '@contracts/tiles';
 import type { GameEvent } from '@contracts/actions';
-import type { ReplayLog } from '@contracts/stats';
+import type { ReplayLog } from '@core/server-contracts/stats';
 import { STANDARD_RULES } from '@contracts/actions';
 
 import { buildWall, dealToSeats, doraIndicatorOf, verifyReplay } from './verify-seed';

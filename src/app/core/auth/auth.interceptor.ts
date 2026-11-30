@@ -9,7 +9,7 @@ import { inject } from '@angular/core';
 import { catchError, from, switchMap, throwError } from 'rxjs';
 import type { Observable } from 'rxjs';
 
-import { AUTH_ROUTES } from '@contracts/auth';
+import { AUTH_ROUTES } from '@core/server-contracts/auth';
 
 import { AuthService } from './auth.service';
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { replayLogSchema } from '@contracts/schemas';
-import type { ReplayLog } from '@contracts/stats';
+import { replayLogSchema } from '@core/server-contracts/schemas';
+import type { ReplayLog } from '@core/server-contracts/stats';
 
 import { loadReplayFixture } from '@features/game/state/fixtures';
 
@@ -10,9 +10,9 @@ import { verifyReplay } from './verify-seed';
 /**
  * The published replay, end to end.
  *
- * `test-fixtures/replay.json` is a complete game the **backend engine** played and published
- * (`npm run emit:fixtures`), synced here and drift-checked in both CIs. Two things are checked
- * against it, and neither could be checked against a fixture written on this side:
+ * `test-fixtures/replay.json` is a complete game the **engine** played, built and drift-checked by
+ * `test/fixtures/wire-fixtures.test.ts` (the backend emitted it until 2026-11). Two things are
+ * checked against it, and neither could be checked against a fixture written by hand:
  *
  * 1. The response the server declares in `contracts/stats.ts` is the response it actually emits —
  *    the log parses against the schema both sides share.

@@ -1,0 +1,31 @@
+/*
+ * The pure boundary (`SPEC.md` §5.2, `TASKS.md` M0.10).
+ *
+ * `contracts/`, `engine/`, `bots/` and `coach/` run in three places: the page, the coach worker, and
+ * Node (corpus gate, soak, vitest). So they compile here with **no DOM lib and no Node types**: a
+ * `document`, a `window`, a `Buffer` or a `process` in them is a type error, not a runtime surprise
+ * on one of the three. The only host globals allowed are the ones `types/pure-globals.d.ts` names,
+ * which all three have.
+ *
+ * The compiler settings below the lib line are the backend's, which the engine and bots were
+ * written under: `noUncheckedIndexedAccess` on, `noPropertyAccessFromIndexSignature` off.
+ * Specs, tests and scripts are checked by `tsconfig.pure-spec.json`, which adds Node.
+ */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/pure",
+    "lib": ["ES2023"],
+    "types": [],
+    "noUncheckedIndexedAccess": true,
+    "noPropertyAccessFromIndexSignature": false
+  },
+  "include": [
+    "types/pure-globals.d.ts",
+    "src/contracts/**/*.ts",
+    "src/engine/**/*.ts",
+    "src/bots/**/*.ts",
+    "src/coach/**/*.ts"
+  ],
+  "exclude": ["src/**/*.spec.ts"]
+}

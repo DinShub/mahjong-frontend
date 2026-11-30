@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { ClientAction, GameEvent, Placement } from '@contracts/actions';
-import type { Ack, ServerToClientEvents } from '@contracts/protocol';
+import type { Ack, ServerToClientEvents } from '@core/server-contracts/protocol';
 import type { Prompt } from '@contracts/views';
 
 import { SocketService } from '@core/socket/socket.service';

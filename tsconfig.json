@@ -24,8 +24,11 @@
       "@core/*": ["src/app/core/*"],
       "@features/*": ["src/app/features/*"],
       "@shared/*": ["src/app/shared/*"],
-      "@contracts": ["src/app/core/contracts/index.ts"],
-      "@contracts/*": ["src/app/core/contracts/*"],
+      "@contracts": ["src/contracts/index.ts"],
+      "@contracts/*": ["src/contracts/*"],
+      "@engine/*": ["src/engine/*"],
+      "@bots/*": ["src/bots/*"],
+      "@coach/*": ["src/coach/*"],
       "@env": ["src/environments/environment.ts"]
     }
   },

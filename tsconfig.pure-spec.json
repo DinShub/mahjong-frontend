@@ -1,0 +1,23 @@
+/*
+ * Type-checking for the pure code's own tests and the Node tooling around it: the engine, bot and
+ * contract specs, `test/` (corpus replay, bot harness, fixtures) and `scripts/*.ts`.
+ *
+ * Same settings as `tsconfig.pure.json`, plus Node's types — these run under vitest or tsx in Node,
+ * never in the page. Still no DOM lib.
+ */
+{
+  "extends": "./tsconfig.pure.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/pure-spec",
+    "types": ["node"]
+  },
+  "include": [
+    "src/contracts/**/*.ts",
+    "src/engine/**/*.ts",
+    "src/bots/**/*.ts",
+    "src/coach/**/*.ts",
+    "test/**/*.ts",
+    "scripts/**/*.ts"
+  ],
+  "exclude": []
+}

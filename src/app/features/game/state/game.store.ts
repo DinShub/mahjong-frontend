@@ -9,8 +9,8 @@ import type {
   RyuukyokuEvent,
   Seat,
 } from '@contracts/actions';
-import { RATE_LIMITS } from '@contracts/protocol';
-import type { Ack, RatingChange } from '@contracts/protocol';
+import { RATE_LIMITS } from '@core/server-contracts/protocol';
+import type { Ack, RatingChange } from '@core/server-contracts/protocol';
 import type { TileStr } from '@contracts/tiles';
 import type { PlayerView, Prompt } from '@contracts/views';
 

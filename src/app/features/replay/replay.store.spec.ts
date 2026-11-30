@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { STANDARD_RULES } from '@contracts/actions';
 import type { GameEvent, PlayerInfo, Seat } from '@contracts/actions';
-import { STATS_ROUTES } from '@contracts/stats';
-import type { ReplayLog } from '@contracts/stats';
+import { STATS_ROUTES } from '@core/server-contracts/stats';
+import type { ReplayLog } from '@core/server-contracts/stats';
 
 import { APP_CONFIG } from '@core/config/app-config';
 import { SCHEDULER, createTestScheduler } from '@core/time/scheduler';

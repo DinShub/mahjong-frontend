@@ -3,8 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { GAME_HISTORY_PAGE_SIZE, ME, STATS_ROUTES } from '@contracts/stats';
-import type { GameSummary, PlayerStatsView, UserProfile } from '@contracts/stats';
+import { GAME_HISTORY_PAGE_SIZE, ME, STATS_ROUTES } from '@core/server-contracts/stats';
+import type { GameSummary, PlayerStatsView, UserProfile } from '@core/server-contracts/stats';
 
 import { APP_CONFIG } from '@core/config/app-config';
 

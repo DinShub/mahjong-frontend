@@ -2,9 +2,9 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import { gameHistoryPageSchema, userProfileSchema } from '@contracts/schemas';
-import { GAME_HISTORY_PAGE_SIZE, ME, STATS_ROUTES } from '@contracts/stats';
-import type { GameSummary, UserProfile } from '@contracts/stats';
+import { gameHistoryPageSchema, userProfileSchema } from '@core/server-contracts/schemas';
+import { GAME_HISTORY_PAGE_SIZE, ME, STATS_ROUTES } from '@core/server-contracts/stats';
+import type { GameSummary, UserProfile } from '@core/server-contracts/stats';
 
 import { APP_CONFIG } from '@core/config/app-config';
 

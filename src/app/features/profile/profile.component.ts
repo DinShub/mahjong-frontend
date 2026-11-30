@@ -4,8 +4,8 @@ import type { OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import type { YakuId } from '@contracts/actions';
-import { ME } from '@contracts/stats';
-import type { GameSummary } from '@contracts/stats';
+import { ME } from '@core/server-contracts/stats';
+import type { GameSummary } from '@core/server-contracts/stats';
 
 import { SettingsService } from '@core/settings/settings.service';
 
