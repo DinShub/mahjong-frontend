@@ -330,10 +330,17 @@ function exploreHand(deal: string, state: GameState, rng: Xoshiro256ss): Finding
   throw new Error(`${deal}: hand did not finish within ${String(MAX_STEPS)} steps`);
 }
 
-function explore(): { findings: Finding[]; states: number } {
+/**
+ * Every deal, yielding to the event loop between them. Run straight through this is tens of
+ * seconds of synchronous work on a slow CI runner, long enough to starve vitest's worker RPC.
+ */
+async function explore(): Promise<{ findings: Finding[]; states: number }> {
   const findings: Finding[] = [];
   let states = 0;
   for (let index = 0; index < CLUMPY_DEALS + NATURAL_DEALS; index++) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     const clumpy = index < CLUMPY_DEALS;
     const deal = `rul02-${clumpy ? 'clumpy' : 'natural'}-${String(index)}`;
     const rng = prng(deal);
@@ -350,8 +357,8 @@ describe('legalActions offers nothing the ruleset forbids (RUL-02)', () => {
   let findings: Finding[] = [];
   let states = 0;
 
-  beforeAll(() => {
-    ({ findings, states } = explore());
+  beforeAll(async () => {
+    ({ findings, states } = await explore());
   }, 120_000);
 
   it('explores a meaningful number of positions', () => {

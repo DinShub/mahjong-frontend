@@ -291,6 +291,12 @@ export class BotTable {
 
     for (let hand = 0; hand < this.maxHands; hand++) {
       await this.playHand();
+      // With instant timers every answer arrives on the microtask queue, so a whole game can run
+      // without the event loop turning once: no timer fires and no message is read until it ends.
+      // Under vitest that starved the worker's RPC on a slow CI runner ("Timeout calling
+      // onTaskUpdate"), and a generator in the coach worker (M3.1) would be deaf to its port the
+      // same way. One macrotask per hand costs about a millisecond.
+      await yieldToEventLoop();
       if (this.state.gameOver) {
         this.roster.dispose();
         return {
@@ -554,6 +560,13 @@ function canEverWin(state: GameState, seat: Seat): boolean {
     }
   }
   return false;
+}
+
+/** Let timers and I/O run before carrying on. */
+function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
 }
 
 /** Play one game and return its summary. */
