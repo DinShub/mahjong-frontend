@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { kindOf, tileStrToKind } from '@contracts/tiles.js';
+import { kindOf, kindToStr, tileStrToKind } from '@contracts/tiles.js';
+import type { DiscardWire, Seat } from '@contracts/actions.js';
 import type { TileStr } from '@contracts/tiles.js';
+import type { PlayerView } from '@contracts/views.js';
 
 import { applyAction, emptyCounts, legalActions } from '@engine/index.js';
 import { passAll, stackedGameFrom } from '@engine/testkit.js';
@@ -167,5 +169,54 @@ describe('genbutsuFor', () => {
     expect(threats.map((entry) => entry.seat)).toEqual([0]);
     // A seat never threatens itself.
     expect(threatsIn(viewOf(state, 0), 0)).toEqual([]);
+  });
+});
+
+describe('genbutsuFor across a call (RUL-06)', () => {
+  /** `'1z>3'` is a 1z that seat 3 called; `'9p*'` is a riichi declaration. */
+  function discard(spec: string): DiscardWire {
+    const [, tile, mark, caller] = /^(\d[mpsz])(\*|>(\d))?$/.exec(spec)!;
+    return {
+      tile: tile as TileStr,
+      tsumogiri: false,
+      riichiDeclaration: mark === '*',
+      calledBy: caller === undefined ? null : (Number(caller) as Seat),
+    };
+  }
+
+  /** A real view from seat 1, with the ponds replaced. Dealer is seat 0. */
+  function viewWithPonds(ponds: string[][]): PlayerView {
+    const view = viewOf(stackedGameFrom({}), 1);
+    view.players.forEach((player, seat) => {
+      player.discards = ponds[seat]!.map(discard);
+      if (player.discards.some((d) => d.riichiDeclaration)) {
+        player.riichi = { declaredOnTurn: 0, ippatsu: false };
+      }
+    });
+    return view;
+  }
+
+  it('leaves out what was thrown before the declaration when a pon skipped seats', () => {
+    // In time order: E 1z — North pons it — N 2z, E 3z, S 4z, W 5z, N 6z, E 7z, S 1m,
+    // W 9p riichi, N 9s, E 2p. North's pon skipped South and West once, so East and North each
+    // have one more discard than the go-around count assumes. Lining ponds up by length marked
+    // North's 6z and East's 7z as passed by West's riichi, though both were thrown before it:
+    // two dangerous tiles called safe, the opposite of what the old comment promised.
+    const view = viewWithPonds([
+      ['1z>3', '3z', '7z', '2p'],
+      ['4z', '1m'],
+      ['5z', '9p*'],
+      ['2z', '6z', '9s'],
+    ]);
+    const genbutsu = [...genbutsuFor(view, 2)].map(kindToStr).sort();
+    expect(genbutsu).toEqual(['2p', '5z', '9p', '9s']);
+  });
+
+  it('counts the declarer’s own pond and nothing else when the ponds cannot be ordered', () => {
+    // South has thrown three tiles to East's one with no call between: not a real table. The
+    // fallback is the answer that can only err safe.
+    const view = viewWithPonds([['1z'], ['2z', '3z', '4z'], ['5z', '9p*'], []]);
+    const genbutsu = [...genbutsuFor(view, 2)].map(kindToStr).sort();
+    expect(genbutsu).toEqual(['5z', '9p']);
   });
 });

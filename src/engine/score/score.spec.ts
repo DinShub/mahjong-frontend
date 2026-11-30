@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Seat } from '@contracts/actions.js';
 
-import { scoreOk } from '../testkit.js';
+import { scoreOk, tiles } from '../testkit.js';
 import { settleAgari } from './score.js';
 import type { ScoreResult, WinnerEntry } from './score.js';
 
@@ -35,6 +35,26 @@ describe('the hand this suite settles', () => {
     expect(ron().payments.fromDiscarder).toBe(2000);
     expect(tsumo()).toMatchObject({ han: 3, fu: 20 });
     expect(tsumo().payments).toMatchObject({ fromEach: 700, fromDealer: 1300, total: 2700 });
+  });
+});
+
+describe('choosing between readings (RUL-05)', () => {
+  it('reports a true yakuman over a kazoe reading of the same tiles', () => {
+    // 111m 222m 333m 444m 55m by tsumo is suuankou. The same tiles also read 123m 123m 123m 444m
+    // 55m: riichi, ippatsu, tsumo, chinitsu, iipeikou and five dora — 15 han, kazoe yakuman. Both
+    // pay 32 000, so payout cannot choose, and the han tie-break used to pick the kazoe reading
+    // for its 15 han against the yakuman's nominal 13. A record that says "kazoe" for a suuankou
+    // is wrong, and under double yakuman rules it would also underpay.
+    const result = scoreOk('1112223334445m +5m', {
+      isTsumo: true,
+      riichi: 'riichi',
+      ippatsu: true,
+      // 1m → 2m (three dora), 4m → 5m (two).
+      doraIndicators: tiles('1m 4m'),
+    });
+    expect(result.yakuman).toEqual(['suuankou']);
+    expect(result.limitName).toBe('yakuman');
+    expect(result.points).toBe(32_000);
   });
 });
 

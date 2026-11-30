@@ -197,9 +197,14 @@ function canDeclareRiichiAtAll(state: GameState, seat: Seat): boolean {
  * checked by comparing wait sets, not by the "same tile" shortcut. On top of that the kanned tile
  * must form a concealed triplet in **every** reading of every winning hand, so that the kan cannot
  * quietly repurpose a tile the hand was using as part of a run.
+ *
+ * Only ever on a drawn tile's turn (RUL-01). After a chi or pon the caller discards without
+ * drawing, and a kan there would buy a replacement draw and a kan-dora flip the caller never
+ * earned. The riichi branch always had this check; the open-hand path did not.
  */
 export function ankanKinds(state: GameState, seat: Seat): TileKind[] {
   const hand = handOf(state, seat);
+  if (hand.drawn === null) return [];
   if (wallRemaining(state) <= 0) return [];
   if (state.kanCount >= 4 && !onlyKanner(state, seat)) {
     // A fifth kan is still declarable — it simply aborts the hand — but four kans spread across
@@ -228,8 +233,13 @@ function ankanAllowedInRiichi(state: GameState, seat: Seat, kind: TileKind): boo
   if (before.size !== after.size) return false;
   for (const tile of before) if (!after.has(tile)) return false;
 
-  // Every reading of every winning hand must use the kanned tile as a concealed triplet.
-  const probe = concealedCounts(hand);
+  // Every reading of every winning hand must use the kanned tile as a concealed triplet. The probe
+  // is the hand as it stood before this draw — 13 tiles, three of them the kind — so that adding a
+  // wait makes a 14-tile winning hand. It used to start from the 14 tiles held *with* the draw,
+  // which made every probe 15 tiles: `decompose` found no reading, and the check passed
+  // everything (RUL-03).
+  const probe = toCounts(hand.concealed);
+  probe[kind]!--;
   for (const wait of after) {
     probe[wait]!++;
     const readings = decompose(probe, hand.melds);
@@ -272,6 +282,8 @@ function onlyKanner(state: GameState, seat: Seat): boolean {
 /** Tiles in hand that could be added to one of this seat's existing pons. */
 export function shouminkanTiles(state: GameState, seat: Seat): TileId[] {
   const hand = handOf(state, seat);
+  // As for ankan: a kan is declared on the turn's draw, never straight after a call (RUL-01).
+  if (hand.drawn === null) return [];
   if (hand.riichi !== null) return [];
   if (wallRemaining(state) <= 0) return [];
   if (state.kanCount >= 4 && !onlyKanner(state, seat)) return [];

@@ -85,6 +85,44 @@ describe('pon and kan', () => {
   });
 });
 
+describe('kan needs a drawn tile (RUL-01)', () => {
+  // After a chi or pon the caller discards without drawing. A kan there would be paid for with a
+  // replacement draw and a kan-dora flip the caller never earned.
+
+  it('offers no ankan after a chi, even holding a concealed quad', () => {
+    const state = windowOn('3m', ['1111m45m19p19s123z']);
+    applyAction(state, 1, find(legalActions(state, 1), 'chi')!);
+    passAll(state);
+    expect(state.phase).toBe('awaiting-discard');
+    expect(state.hands[1].drawn).toBeNull();
+    expect(actionTypes(state, 1)).not.toContain('ankan');
+  });
+
+  it('offers no shouminkan straight after the pon it would extend', () => {
+    // 333p in hand, pon the fourth: one 3p left over to add, and 1111m for an ankan as well.
+    const state = windowOn('3p', [undefined, '333p1111m19s1234z']);
+    applyAction(state, 2, find(legalActions(state, 2), 'pon')!);
+    passAll(state);
+    expect(state.phase).toBe('awaiting-discard');
+    expect(state.hands[2].drawn).toBeNull();
+    expect(actionTypes(state, 2)).not.toContain('shouminkan');
+    expect(actionTypes(state, 2)).not.toContain('ankan');
+  });
+
+  it('still offers both once the caller has drawn', () => {
+    const state = windowOn('3p', [undefined, '333p1111m19s1234z']);
+    applyAction(state, 2, find(legalActions(state, 2), 'pon')!);
+    passAll(state);
+    const east = discards(state, 2).find((action) => tileIdToStr(action.tile) === '1z')!;
+    applyAction(state, 2, east);
+    passAll(state);
+    for (let i = 0; i < 3; i++) playTurn(state);
+    expect(state.turn).toBe(2);
+    applyAction(state, 2, { type: 'draw' });
+    expect(actionTypes(state, 2)).toEqual(expect.arrayContaining(['ankan', 'shouminkan']));
+  });
+});
+
 describe('kuikae', () => {
   it('forbids discarding the tile just ponned', () => {
     const state = windowOn('3m', ['334m9m19p19s12345z']);

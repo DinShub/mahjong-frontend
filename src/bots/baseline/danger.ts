@@ -13,6 +13,7 @@
  * recognising it is hand reading, and this is the baseline; `docs/10-bots.md` §4 is where that goes.
  */
 
+import { SEATS } from '@contracts/actions.js';
 import { isHonorKind, rankOfKind, tileStrToKind } from '@contracts/tiles.js';
 import type { Seat } from '@contracts/actions.js';
 import type { TileKind } from '@contracts/tiles.js';
@@ -143,17 +144,52 @@ export function dangerAgainst(
   return danger;
 }
 
+/** One discard on the table: whose pond, and which entry in it. */
+export interface PondEntry {
+  seat: Seat;
+  index: number;
+}
+
+/**
+ * Every discard of the hand so far, in the order it was made, rebuilt from the ponds alone.
+ *
+ * The dealer discards first. After each discard the turn passes to the next seat, unless someone
+ * called it — the pond keeps a called tile, marked with who took it — and then the caller discards
+ * next, whatever seats that skips. Kans from the hand do not move the turn. That is the whole of
+ * turn order, so walking the ponds by it recovers the true sequence.
+ *
+ * `null` when the ponds do not fit (a seat has thrown more than its turns allow). A real view
+ * always fits; the caller treats `null` as "order unknown" and assumes nothing about it.
+ */
+export function discardOrder(view: PlayerView): PondEntry[] | null {
+  const ponds = SEATS.map((seat) => view.players[seat]?.discards ?? []);
+  const total = ponds.reduce((sum, pond) => sum + pond.length, 0);
+  const next = [0, 0, 0, 0];
+  const order: PondEntry[] = [];
+  let seat: Seat = view.dealer;
+  while (order.length < total) {
+    const index = next[seat]!;
+    const discard = ponds[seat]![index];
+    if (discard === undefined) return null;
+    order.push({ seat, index });
+    next[seat] = index + 1;
+    seat = discard.calledBy ?? (((seat + 1) % 4) as Seat);
+  }
+  return order;
+}
+
 /**
  * Faces a riichi seat can never ron on.
  *
  * Its own pond, because a riichi hand is permanently furiten on anything it has discarded, plus
  * everything discarded by anybody after the declaration, because it passed on all of those.
  *
- * The "after the declaration" half is approximated from pond lengths: seats discard in turn order,
- * so seat *S*'s *k*-th discard follows the declarer's *k*-th when *S* sits later in the go-around.
- * A call skips a seat's turn and shifts the alignment by one, which can leave a tile out of the set
- * that really was passed — the error is always in the safe direction (a genbutsu tile treated as
- * unknown), never the dangerous one.
+ * "After the declaration" is read from the real discard order ({@link discardOrder}). It used to
+ * be approximated by lining the ponds up by length, which a call breaks: a pon skips the seats
+ * between discarder and caller, so the caller and the seats after it have thrown one tile more
+ * than the count assumes, and their last pre-riichi discard was taken as passed. The comment then
+ * promised the error only ever ran the safe way; it ran the dangerous way, and the bot dealt into
+ * hands it believed were safe (RUL-06). When the order cannot be rebuilt, only the pond counts.
  */
 export function genbutsuFor(view: PlayerView, threatSeat: Seat): Set<TileKind> {
   const declarer = view.players[threatSeat]!;
@@ -163,13 +199,11 @@ export function genbutsuFor(view: PlayerView, threatSeat: Seat): Set<TileKind> {
   const declaredAt = declarer.discards.findIndex((discard) => discard.riichiDeclaration);
   if (declaredAt < 0) return safe;
 
-  const position = (seat: Seat): number => (seat - view.dealer + 4) % 4;
-  for (const player of view.players) {
-    if (player.seat === threatSeat) continue;
-    const from = declaredAt + (position(player.seat) > position(threatSeat) ? 0 : 1);
-    for (let index = from; index < player.discards.length; index++) {
-      safe.add(tileStrToKind(player.discards[index]!.tile));
-    }
+  const order = discardOrder(view);
+  if (order === null) return safe;
+  const at = order.findIndex((entry) => entry.seat === threatSeat && entry.index === declaredAt);
+  for (const entry of order.slice(at + 1)) {
+    safe.add(tileStrToKind(view.players[entry.seat]!.discards[entry.index]!.tile));
   }
   return safe;
 }

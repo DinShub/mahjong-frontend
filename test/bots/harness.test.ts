@@ -19,7 +19,13 @@ import type { Action } from '@contracts/actions.js';
 
 import type { PlayerView } from '@contracts/views.js';
 
-import { BotRegistry, HumanSeat, baselineV1Factory } from '@bots/index.js';
+import {
+  BotRegistry,
+  DEFAULT_PACING,
+  HumanSeat,
+  INSTANT_TIMERS,
+  baselineV1Factory,
+} from '@bots/index.js';
 
 import { playHanchan } from './harness.js';
 import type { GameSummary } from './harness.js';
@@ -190,5 +196,62 @@ describe('the seam', () => {
     expect(game.stats.hands).toBeGreaterThan(0);
     expect(game.metrics.fallbacks.get('error')).toBeGreaterThan(0);
     expect(game.placements).toHaveLength(4);
+  });
+});
+
+describe('headless self-play (M1.7)', () => {
+  // `SPEC.md` §5.3: the generator and the soak run with no pacing and no wall-clock deadline, so
+  // neither Fast bots nor a slow phone can change a generated position. AC-D3 rests on this.
+
+  /** The baseline policy, answering only after a few turns of the microtask queue. */
+  function slowRegistry(): BotRegistry {
+    return new BotRegistry().register('slow', (options) => {
+      const inner = baselineV1Factory(options);
+      return {
+        key: 'slow',
+        level: options.level,
+        decide: async (input): Promise<Action> => {
+          for (let tick = 0; tick < 5; tick++) await Promise.resolve();
+          return inner.decide(input);
+        },
+      };
+    });
+  }
+
+  it('plays the same game with pacing on and off', async () => {
+    // Pacing draws from its own stream, so turning it on shifts nothing the policy sees.
+    const paced = await playHanchan({
+      seed: SEEDS[0]!,
+      pacing: DEFAULT_PACING,
+      timers: INSTANT_TIMERS,
+      deliverEvents: true,
+    });
+    expect(paced.events).toEqual(games[0]!.events);
+  });
+
+  it('waits for a slow policy instead of answering for it', async () => {
+    const slow = await playHanchan({
+      seed: SEEDS[0]!,
+      registry: slowRegistry(),
+      policyKey: 'slow',
+      deliverEvents: true,
+    });
+    expect([...slow.metrics.fallbacks]).toEqual([]);
+    expect(slow.events).toEqual(games[0]!.events);
+  });
+
+  it('would let the clock change the game if it had a deadline — the hazard it avoids', async () => {
+    // INSTANT_TIMERS fire a deadline on the next microtask, which is what a 5 s budget looks like
+    // to a policy on a phone that takes longer than 5 s. The table answers for the seat, and the
+    // game that results is not the seed's game.
+    const clocked = await playHanchan({
+      seed: SEEDS[0]!,
+      registry: slowRegistry(),
+      policyKey: 'slow',
+      deliverEvents: false,
+      decisionBudgetMs: 5_000,
+    });
+    expect(clocked.metrics.fallbacks.get('timeout')).toBeGreaterThan(0);
+    expect(clocked.events).not.toEqual(games[0]!.events);
   });
 });

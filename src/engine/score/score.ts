@@ -121,6 +121,13 @@ function candidateScore(
  */
 function isBetter(candidate: ScoreResult, best: ScoreResult): boolean {
   if (candidate.points !== best.points) return candidate.points > best.points;
+  // A true yakuman beats a kazoe reading of the same tiles (RUL-05). Both pay one yakuman, and on
+  // han alone the kazoe reading's 13+ counted han beat the yakuman's nominal 13, so a suuankou was
+  // recorded as riichi-chinitsu-dora. What the hand *is* matters to the record, to the coach's
+  // explanation, and to any ruleset that scores double yakuman.
+  if (candidate.yakuman.length !== best.yakuman.length) {
+    return candidate.yakuman.length > best.yakuman.length;
+  }
   if (candidate.han !== best.han) return candidate.han > best.han;
   return candidate.fu > best.fu;
 }

@@ -134,6 +134,47 @@ describe('BotSeat', () => {
     expect(metrics.fallbacks.get('timeout')).toBe(1);
   });
 
+  it('with no budget, waits for a policy however long it takes (M1.7)', async () => {
+    // Headless self-play must not let the clock pick a move: on a slow phone a deadline would turn
+    // the policy's answer into a fallback and generate a different position from the same seed.
+    // INSTANT_TIMERS fire a deadline on the very next microtask, so a budget would lose this race.
+    let release: (action: Action) => void = () => undefined;
+    const { seat, answers, metrics } = seatWith(
+      policyReturning(
+        () =>
+          new Promise<Action>((resolve) => {
+            release = resolve;
+          }),
+      ),
+      { decisionBudgetMs: null },
+    );
+
+    seat.onPrompt(promptWith([{ type: 'pass' }, { type: 'ron' }]), VIEW);
+    for (let tick = 0; tick < 10; tick++) await Promise.resolve();
+    expect(answers).toEqual([]);
+
+    release({ type: 'ron' });
+    await seat.whenIdle();
+    expect(answers[0]!.action).toEqual({ type: 'ron' });
+    expect(metrics.fallbacks.size).toBe(0);
+  });
+
+  it('with no budget, tells the policy there is no deadline', async () => {
+    let seen = Number.NaN;
+    const policy: BotPolicy = {
+      key: 'reads-deadline',
+      level: 'normal',
+      decide: (input: BotInput): Action => {
+        seen = input.deadlineMs;
+        return { type: 'pass' };
+      },
+    };
+    const { seat } = seatWith(policy, { decisionBudgetMs: null });
+    seat.onPrompt(promptWith([{ type: 'pass' }]), VIEW);
+    await seat.whenIdle();
+    expect(seen).toBe(Number.POSITIVE_INFINITY);
+  });
+
   it('drops an answer to a prompt that has been superseded', async () => {
     const gate: { resolve: (action: Action) => void }[] = [];
     const policy: BotPolicy = {

@@ -121,8 +121,15 @@ export interface BotSeatDeps {
   pacing?: PacingConfig;
   timers?: Timers;
   metrics?: BotMetrics;
-  /** Wall-clock budget handed to the policy, and the point at which the seat answers for it. */
-  decisionBudgetMs?: number;
+  /**
+   * Wall-clock budget handed to the policy, and the point at which the seat answers for it.
+   *
+   * `null` is **no deadline**: the seat waits for the policy however long it takes, and tells it
+   * so with `deadlineMs: Infinity`. Headless self-play (the soak, the drill generator) runs this
+   * way, so a slow device cannot turn a policy's answer into a fallback and play a different game
+   * from the same seed (`SPEC.md` §5.3, AC-D3).
+   */
+  decisionBudgetMs?: number | null;
   now?: () => number;
   /** Called on every fallback. The table logs it with `tableId`/`seat`. */
   onFallback?: (detail: { seat: Seat; reason: string; error?: unknown }) => void;
@@ -206,16 +213,20 @@ export class BotSeat implements SeatAgent {
     if (this.isStale(token)) return;
 
     const started = now();
-    const budget = Math.max(0, decisionBudgetMs - paceMs);
-    const deadline = timers.delay(budget);
+    const budget =
+      decisionBudgetMs === null ? Number.POSITIVE_INFINITY : Math.max(0, decisionBudgetMs - paceMs);
+    const deadline = Number.isFinite(budget) ? timers.delay(budget) : null;
     let answer: Action;
 
     try {
-      const timedOut: Promise<typeof TIMED_OUT> = deadline.promise.then(() => TIMED_OUT);
-      const decided = await Promise.race<Action | typeof TIMED_OUT>([
-        Promise.resolve(this.policy.decide({ view, options, deadlineMs: budget })),
-        timedOut,
-      ]);
+      const decision = Promise.resolve(this.policy.decide({ view, options, deadlineMs: budget }));
+      const decided =
+        deadline === null
+          ? await decision
+          : await Promise.race<Action | typeof TIMED_OUT>([
+              decision,
+              deadline.promise.then(() => TIMED_OUT),
+            ]);
       if (this.isStale(token)) return;
 
       if (decided === TIMED_OUT) {
@@ -236,7 +247,7 @@ export class BotSeat implements SeatAgent {
       this.deps.onFallback?.({ seat: this.seat, reason: 'error', error });
       answer = safeFallback(options);
     } finally {
-      deadline.cancel();
+      deadline?.cancel();
     }
 
     submit({ seat: this.seat, promptId: prompt.promptId, action: answer });

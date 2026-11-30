@@ -935,7 +935,14 @@ function gameShouldEnd(
     return state.round >= hardCap && state.kyoku >= 4;
   }
 
-  // The deal rotating past the final hand ends the game.
+  // The deal rotating past the final hand ends the game. In an extension round that is the sudden
+  // death: someone has the return points, and the deal moved.
+  //
+  // A dealer who keeps the deal is the one exception, in the extension rounds as much as in the
+  // final hand: play goes on unless the dealer is now first. RUL-04 called that a bug ("play
+  // continues past 30,000 when the dealer keeps the deal"); it is what Tenhou does. Corpus game
+  // 2026072900gm-00a9-0000-83f02afb plays West 1 again after a dealer-tenpai draw with South on
+  // 30,200, and the conformance replay checks every game-end decision against the logs.
   if (!outcome.dealerKeeps) return true;
 
   // Agari-yame / tenpai-yame: the final dealer may stop, but only from first place. Default is to

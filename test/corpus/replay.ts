@@ -753,6 +753,13 @@ function compareProgression(
 ): void {
   const next = game.hands[hand.index + 1];
   if (next !== undefined) {
+    // Whether the game is over is a decision too, and the comparisons below cannot see it: a game
+    // the engine ends on a dealer repeat has the same dealer, kyoku and honba the log's next hand
+    // starts with. Added for RUL-04, whose proposed fix ended a game Tenhou played on (corpus game
+    // 2026072900gm-00a9-0000-83f02afb) without this gate noticing.
+    if (state.gameOver) {
+      note(ctx, 'progression', 'the engine ended the game where the log plays another hand');
+    }
     const mine = {
       dealer: state.dealerSeat,
       honba: state.honba,
@@ -787,6 +794,9 @@ function compareProgression(
     ? hand.result[hand.result.length - 1]!.owari
     : hand.result.owari;
   if (owari === null || owari.length !== 8) return;
+  if (!state.gameOver) {
+    note(ctx, 'progression', 'the log ends the game where the engine would play another hand');
+  }
 
   const placements = finalPlacements(state);
   for (const seat of SEATS) {

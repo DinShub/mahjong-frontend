@@ -72,8 +72,15 @@ export interface BotTableOptions {
   levels?: readonly BotLevel[];
   registry?: BotRegistry;
   policyKey?: string;
+  /** Defaults to no pacing. Pacing has its own stream, so turning it on changes no move. */
   pacing?: PacingConfig;
   timers?: Timers;
+  /**
+   * Each bot's decision deadline. Defaults to `null`, **no deadline**: headless self-play waits for
+   * the policy, so how fast the machine is cannot change the game a seed plays (`SPEC.md` §5.3).
+   * A number reproduces the live table's budget, which only a test of that hazard wants.
+   */
+  decisionBudgetMs?: number | null;
   metrics?: InMemoryBotMetrics;
   /**
    * Push projected events to the agents. On by default because it is part of the seam; the soak
@@ -261,6 +268,7 @@ export class BotTable {
         rng: prng(`${options.seed}:pace:${String(seat)}`),
         pacing: options.pacing ?? INSTANT_PACING,
         timers: this.timers,
+        decisionBudgetMs: options.decisionBudgetMs ?? null,
         metrics,
       });
     }) as unknown as [SeatAgent, SeatAgent, SeatAgent, SeatAgent];

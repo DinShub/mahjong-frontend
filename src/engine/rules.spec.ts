@@ -492,6 +492,28 @@ describe('ankan during riichi', () => {
     state.hands[DEALER].riichi = { declaredOnTurn: 0, isDouble: false, ippatsuLive: false };
     expect(types(state, DEALER)).not.toContain('ankan');
   });
+
+  it('is refused when the wait survives but the triplet is not a triplet in every reading (RUL-03)', () => {
+    // 6668999m 111z 222z waits on 8m (666 999 + 8 tanki) and 7m (666 99 + 89 penchan, or 66 + 68
+    // kanchan + 999). Kanning the 6m leaves 8999m, which still waits on 7m and 8m, so the wait
+    // comparison alone lets it through. But the win on 7m reads 66m 678m 999m as well as 666m 789m
+    // 99m, and in the first the 6m is a pair and a run, not a triplet: the kan would rewrite the
+    // hand. `docs/01-ruleset.md` §5 forbids that. The guard for it used to be dead code: its probe
+    // was built from the 14-tile hand, so every winning hand it tried had 15 tiles, decomposed to
+    // nothing, and passed.
+    const state = stackedGameFrom({
+      hands: ['6668999m111z222z'],
+      draws: '3z 4z 5z 6z 6m',
+    });
+    applyAction(state, DEALER, { type: 'draw' });
+    applyAction(state, DEALER, riichiDeclaration(state, DEALER));
+    passAll(state);
+    for (let i = 0; i < 3; i++) playTurn(state);
+
+    applyAction(state, DEALER, { type: 'draw' });
+    expect(tileIdToStr(state.hands[DEALER].drawn!)).toBe('6m');
+    expect(types(state, DEALER)).not.toContain('ankan');
+  });
 });
 
 describe('tsumo', () => {
@@ -652,6 +674,60 @@ describe('game end', () => {
   it('stops at the hard cap even with nobody at the return points', () => {
     const state = finishLastHand(2, [25_000, 25_000, 25_000, 25_000]);
     expect(state.gameOver).toBe(true);
+  });
+
+  /** The dealer rons seat 1's discard in the first hand of `round`: the dealer keeps the deal. */
+  function dealerWinsIn(round: 1 | 2, scores: [number, number, number, number]): GameState {
+    const state = stackedGameFrom({ hands: ['45m123p789p123s99s'], draws: '1z 3m' });
+    state.round = round;
+    state.kyoku = 1;
+    state.scores = scores;
+    applyAction(state, DEALER, { type: 'draw' });
+    applyAction(state, DEALER, { type: 'auto-discard' });
+    passAll(state);
+    applyAction(state, 1, { type: 'draw' });
+    applyAction(state, 1, { type: 'auto-discard' });
+    applyAction(state, DEALER, { type: 'ron' });
+    return state;
+  }
+
+  it('ends an extension round when the deal moves with someone on the return points', () => {
+    // West 1, seat 1 rons the dealer and the deal rotates: sudden death.
+    const state = stackedGameFrom({ hands: [undefined, '45m123p789p123s99s'], draws: '3m' });
+    state.round = 2;
+    state.kyoku = 1;
+    state.scores = [25_000, 29_000, 25_000, 21_000];
+    applyAction(state, DEALER, { type: 'draw' });
+    applyAction(state, DEALER, { type: 'auto-discard' });
+    applyAction(state, 1, { type: 'ron' });
+    expect(state.scores[1]).toBeGreaterThanOrEqual(STANDARD_RULES.returnPoints);
+    expect(state.gameOver).toBe(true);
+  });
+
+  it('plays on in an extension round while the dealer keeps the deal from behind (RUL-04)', () => {
+    // RUL-04 read `docs/01-ruleset.md` §3 as "the game ends the moment anyone has 30 000" and
+    // called this a bug. It is Tenhou's rule: a dealer repeat is never the last hand unless the
+    // dealer is first, in West as in South 4. The conformance corpus has the case — game
+    // 2026072900gm-00a9-0000-83f02afb plays West 1 again after a dealer-tenpai draw with South
+    // on 30 200 — and ending the game here made the full gate diverge on it.
+    const state = dealerWinsIn(2, [20_000, 20_000, 20_000, 40_000]);
+    expect(state.dealerSeat).toBe(DEALER);
+    expect(Math.max(...state.scores)).toBeGreaterThanOrEqual(STANDARD_RULES.returnPoints);
+    expect(state.gameOver).toBe(false);
+    expect(state.round).toBe(2);
+  });
+
+  it('ends an extension round when the dealer keeps the deal from first place', () => {
+    const state = dealerWinsIn(2, [29_000, 24_000, 24_000, 23_000]);
+    expect(state.scores[DEALER]).toBeGreaterThanOrEqual(STANDARD_RULES.returnPoints);
+    expect(state.gameOver).toBe(true);
+  });
+
+  it('plays on in an extension round when the dealer wins and nobody has the return points', () => {
+    const state = dealerWinsIn(2, [20_000, 28_000, 26_000, 26_000]);
+    expect(Math.max(...state.scores)).toBeLessThan(STANDARD_RULES.returnPoints);
+    expect(state.gameOver).toBe(false);
+    expect(state.round).toBe(2);
   });
 
   it('ends a tonpuusen after East 4', () => {
