@@ -11,6 +11,9 @@
  *   npm run bots:soak -- --levels easy,hard,normal,hard    mix difficulties
  *   npm run bots:soak -- --only soak-417         replay one game
  *
+ * `.github/workflows/soak.yml` runs it nightly: at least 10 000 hanchans across parallel shards,
+ * each with its own seed prefix and bot levels (M1.8, OPS-11 reduced; `SPEC.md` §9).
+ *
  * It is single-process on purpose — the work is embarrassingly parallel, so N shells with
  * different `--seed` prefixes is all the parallelism it needs and none of the complexity.
  *
@@ -45,6 +48,12 @@ function intArg(name: string, fallback: number): number {
 function stringArg(name: string, fallback: string): string {
   const index = process.argv.indexOf(`--${name}`);
   return index < 0 ? fallback : (process.argv[index + 1] ?? fallback);
+}
+
+// The engine checks its invariants inside `applyAction` unless NODE_ENV says production. A soak
+// with them off would be a long way of proving nothing, so it refuses rather than run quietly.
+if (process.env.NODE_ENV === 'production') {
+  throw new Error('The soak needs the engine invariants on: unset NODE_ENV=production.');
 }
 
 const only = stringArg('only', '');
@@ -199,7 +208,10 @@ if (failures.length > 0) {
     seen.add(head);
     console.error(`  seed ${failure.seed}\n${failure.error}\n`);
   }
-  console.error(`Reproduce with: npm run bots:soak -- --only ${failures[0]!.seed}`);
+  const levelsArg = levels.every((level) => level === 'normal')
+    ? ''
+    : ` --levels ${levels.join(',')}`;
+  console.error(`Reproduce with: npm run bots:soak -- --only ${failures[0]!.seed}${levelsArg}`);
   process.exit(1);
 }
 

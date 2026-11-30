@@ -1,0 +1,67 @@
+name: Soak
+
+# M1.8 / OPS-11, reduced (`SPEC.md` §9): bots play at least 10 000 hanchans with every engine
+# invariant on. A thrown assertion, an answer the engine rejects or a bot the table had to answer
+# for fails the job, and the log ends with the command that replays the failing game.
+#
+# The drill generator (M3.1) builds its positions out of this same self-play loop, so this job is
+# the evidence that what it generates came from a legal game.
+#
+# 8 shards × 1 250 games. One process plays about 3 hanchans a second, so the whole run in one job
+# would take the best part of an hour; split, each shard takes a few minutes. The seeds change
+# every run (`nightly-<run id>-<shard>`) so each night plays new games — every one of which can
+# still be replayed from its seed.
+
+on:
+  schedule:
+    # An hour after the nightly conformance gate in ci.yml.
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      games:
+        description: 'Hanchans per shard (8 shards)'
+        type: number
+        default: 1250
+
+concurrency:
+  group: soak-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  soak:
+    name: soak (${{ matrix.shard }}, ${{ matrix.levels }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      # Every shard runs to the end: two shards failing on different seeds is two bugs.
+      fail-fast: false
+      matrix:
+        include:
+          - { shard: 0, levels: 'normal,normal,normal,normal' }
+          - { shard: 1, levels: 'normal,normal,normal,normal' }
+          - { shard: 2, levels: 'normal,normal,normal,normal' }
+          - { shard: 3, levels: 'normal,normal,normal,normal' }
+          - { shard: 4, levels: 'easy,normal,hard,normal' }
+          - { shard: 5, levels: 'easy,normal,hard,normal' }
+          - { shard: 6, levels: 'hard,easy,hard,easy' }
+          - { shard: 7, levels: 'easy,easy,easy,easy' }
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # NODE_ENV is deliberately unset: the engine runs its invariants unless it says production,
+      # and the soak script refuses to start if it does.
+      - name: Soak
+        run: >-
+          npm run bots:soak --
+          --games ${{ inputs.games || 1250 }}
+          --seed nightly-${{ github.run_id }}-${{ matrix.shard }}
+          --levels ${{ matrix.levels }}
+          --quiet
