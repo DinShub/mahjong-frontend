@@ -1,72 +1,92 @@
-import { inject } from '@angular/core';
-import { Router } from '@angular/router';
-import type { CanActivateFn, Routes } from '@angular/router';
-
-import { AuthService } from '@core/auth/auth.service';
+import type { Routes } from '@angular/router';
 
 /**
- * A seat is not something the client can verify — the server decides, and answers `NOT_SEATED` if
- * it disagrees. What this guard checks is the precondition for even asking: a session. Without one
- * the socket cannot handshake, so `/game/x` would render a permanently empty board.
- */
-const requiresSession: CanActivateFn = () => {
-  if (inject(AuthService).isAuthenticated()) return true;
-  return inject(Router).createUrlTree(['/']);
-};
-
-/**
- * Route-level lazy loading throughout (`docs/07-frontend.md` §2). `game` and `replay` share the
- * render-layer chunk — the replay viewer imports `mj-board`, `mj-stage` and the two result
- * overlays from `features/game/`, which is what "the same render layer, fed from a fetched log"
- * means in build terms as well as in design ones.
+ * The trainer's routes (`SPEC.md` §5.2, `TASKS.md` M0.17).
  *
- * `/profile`, `/replay/:gameId` and `/settings` are **not** behind `requiresSession`. A profile and
- * a finished game's replay are public reads on the server (`docs/06-backend.md` §2), so guarding
- * them here would only stop someone opening a shared link — and `/settings` writes to
- * `localStorage`, which a visitor with no account has as much of as anyone.
+ * Route-level lazy loading throughout. Every screen the spec names has its route from S02; the ones
+ * built in later milestones are placeholders that say so. Nothing is guarded: there are no
+ * accounts (`SPEC.md` A3), so every screen is open to whoever has the tab.
+ *
+ * Unknown paths render a not-found page (AC-N1) instead of redirecting home — a silent redirect
+ * turned a mistyped link into a different page with no explanation (audit card UX-10).
  */
+const placeholder = () =>
+  import('@features/placeholder/placeholder.component').then((m) => m.PlaceholderComponent);
+
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    loadComponent: () =>
-      import('@features/landing/landing.component').then((m) => m.LandingComponent),
+    title: 'Mahjong Trainer',
+    loadComponent: () => import('@features/home/home.component').then((m) => m.HomeComponent),
   },
   {
-    path: 'lobby',
-    canActivate: [requiresSession],
-    loadComponent: () => import('@features/lobby/lobby.component').then((m) => m.LobbyComponent),
-  },
-  {
-    path: 'table/:tableId',
-    canActivate: [requiresSession],
-    loadComponent: () => import('@features/table/table.component').then((m) => m.TableComponent),
-  },
-  {
-    path: 'game/:tableId',
-    canActivate: [requiresSession],
+    path: 'play',
+    title: 'Play · Mahjong Trainer',
     loadComponent: () => import('@features/game/game.component').then((m) => m.GameComponent),
   },
   {
-    path: 'profile',
-    loadComponent: () =>
-      import('@features/profile/profile.component').then((m) => m.ProfileComponent),
+    path: 'drills',
+    title: 'Drills · Mahjong Trainer',
+    loadComponent: placeholder,
+    data: {
+      title: 'Drills',
+      blurb:
+        'Short problems with instant feedback: discard efficiency, waits, scoring and defense, generated, from your own mistakes, or from curated sets.',
+      milestone: 'M3',
+    },
   },
   {
-    // `:userId` is bound to the component's input by `withComponentInputBinding`; the route above
-    // leaves it undefined, which the component reads as "me".
-    path: 'profile/:userId',
-    loadComponent: () =>
-      import('@features/profile/profile.component').then((m) => m.ProfileComponent),
+    path: 'review/:id',
+    title: 'Review · Mahjong Trainer',
+    loadComponent: placeholder,
+    data: {
+      title: 'Review',
+      blurb: 'Every decision you made in a game, with the better move and why.',
+      milestone: 'M4',
+    },
   },
   {
-    path: 'replay/:gameId',
-    loadComponent: () => import('@features/replay/replay.component').then((m) => m.ReplayComponent),
+    path: 'games',
+    title: 'Games · Mahjong Trainer',
+    loadComponent: placeholder,
+    data: {
+      title: 'Games',
+      blurb: 'Every game you have played, to review or delete.',
+      milestone: 'M4',
+    },
+  },
+  {
+    path: 'progress',
+    title: 'Progress · Mahjong Trainer',
+    loadComponent: placeholder,
+    data: {
+      title: 'Progress',
+      blurb: 'Accuracy per skill over your recent answers, and what to work on next.',
+      milestone: 'M6',
+    },
   },
   {
     path: 'settings',
+    title: 'Settings · Mahjong Trainer',
     loadComponent: () =>
       import('@features/settings/settings.component').then((m) => m.SettingsComponent),
   },
-  { path: '**', redirectTo: '' },
+  {
+    path: 'privacy',
+    title: 'Privacy · Mahjong Trainer',
+    loadComponent: placeholder,
+    data: {
+      title: 'Privacy',
+      blurb:
+        'Everything you do here is stored in this browser and nowhere else. There are no accounts, no analytics and no cookies.',
+      milestone: 'M6',
+    },
+  },
+  {
+    path: '**',
+    title: 'Not found · Mahjong Trainer',
+    loadComponent: () =>
+      import('@features/not-found/not-found.component').then((m) => m.NotFoundComponent),
+  },
 ];

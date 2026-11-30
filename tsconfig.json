@@ -28,8 +28,7 @@
       "@contracts/*": ["src/contracts/*"],
       "@engine/*": ["src/engine/*"],
       "@bots/*": ["src/bots/*"],
-      "@coach/*": ["src/coach/*"],
-      "@env": ["src/environments/environment.ts"]
+      "@coach/*": ["src/coach/*"]
     }
   },
   "angularCompilerOptions": {

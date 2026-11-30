@@ -1,56 +1,40 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect } from '@playwright/test';
-import type { APIRequestContext, Locator, Page } from '@playwright/test';
-
-export const MOCK_URL = 'http://127.0.0.1:3100';
+import type { Locator, Page } from '@playwright/test';
 
 /**
- * Helpers for driving the client the way a player does.
+ * Helpers for driving the app the way a player does.
  *
- * Everything here goes through the interface — no reaching into the store, no seeding state. If a
- * flow cannot be reached by clicking, the client has a hole in it, and a test that reaches around
- * the hole hides it.
+ * Everything goes through the interface — no reaching into the store. The one thing set up behind
+ * the interface is settings, before the page loads, and only the ones a test names.
+ *
+ * **[S02] No mock server.** The game is a `LocalTable` in the tab, so a test deals a seeded game
+ * (`/play?seed=…`) and plays it with {@link answerPrompt}, a scripted player whose every choice
+ * follows from what is on screen. A seeded game with a scripted player is the same game every
+ * time, so a test can name the seed in which its situation happens and how many decisions in
+ * (`scripts/find-e2e-seeds.ts` finds them, with the same player).
  */
 
-/** Which recorded hand the mock replays next, and how far into it to go. */
-export interface FixtureOptions {
-  /** Freeze the replay at this step, for a board that is not moving. */
-  stopAt?: number;
-  /** Follow the last step with `game:ended`. A fixture is one hand, so this is off by default. */
-  endGame?: boolean;
+/** Settings to put in `localStorage` before the app boots, merged over whatever is there. */
+export async function useSettings(page: Page, patch: Record<string, unknown>): Promise<void> {
+  await page.addInitScript((values) => {
+    const key = 'mj.settings.v1';
+    const current = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, unknown>;
+    localStorage.setItem(key, JSON.stringify({ ...current, ...values }));
+  }, patch);
 }
 
-export async function useFixture(
-  request: APIRequestContext,
-  name: string,
-  options: FixtureOptions = {},
-): Promise<void> {
-  const response = await request.post(`${MOCK_URL}/control/fixture`, {
-    data: { name, ...options },
-  });
-  expect(response.ok(), `unknown fixture ${name}`).toBe(true);
-}
-
-export async function enterLobby(page: Page): Promise<void> {
-  await page.goto('/');
-  await expect(page.getByTestId('connection-label')).toHaveText('Connected');
-  await page.getByTestId('play-guest').click();
-  await expect(page).toHaveURL(/\/lobby$/);
-}
-
-/** Landing → lobby → a table of one human and three bots → the board. */
-export async function startGame(page: Page): Promise<void> {
-  await enterLobby(page);
-  await page.getByTestId('create-table').click();
-  await expect(page).toHaveURL(/\/table\//);
-
-  // The Ready button belongs to a seat, so its presence is the assertion that we have one. A
-  // create that leaves its author unseated used to get this far and no further.
-  await expect(page.getByTestId('toggle-ready')).toBeVisible();
-  await expect(page.getByTestId('not-seated')).toHaveCount(0);
-
-  await page.getByTestId('toggle-ready').click();
-  await expect(page).toHaveURL(/\/game\//, { timeout: 15_000 });
-  // Landscape and portrait are different modules; either one means the board is up.
+/**
+ * Deal a seeded game and wait for the board.
+ *
+ * *Fast bots* is on, so a test waits on the game and never on a bot pretending to think. It
+ * changes no bot's play (`LocalTable`), so the seed reports still hold.
+ */
+export async function startGame(page: Page, seed: string): Promise<void> {
+  await useSettings(page, { fastBots: true });
+  await page.goto(`/play?seed=${encodeURIComponent(seed)}`);
+  // The seed leaves the address once the game exists, so a reload resumes rather than re-deals.
+  await expect(page).toHaveURL(/\/play$/);
   await expect(board(page)).toBeVisible();
 }
 
@@ -63,12 +47,9 @@ export function board(page: Page): Locator {
  * Tiles in your own hand the current prompt allows you to discard.
  *
  * `role="button"` is the discriminator, not the absence of `aria-disabled`: a tile with no prompt
- * outstanding is an `img` and carries no disabled state at all, so a `:not([aria-disabled])`
- * selector matches the whole hand between turns and a loop built on it spins clicking nothing.
+ * outstanding is an `img` and carries no disabled state at all.
  */
 export function selectableTiles(page: Page): Locator {
-  // `mj-hand` rather than a seat-specific test id: the portrait layout is a different module with
-  // different ids, and every one of these tests should hold on a phone as well as a desktop.
   return page.locator('mj-hand [role="button"]:not([aria-disabled="true"])');
 }
 
@@ -77,80 +58,171 @@ export function myPond(page: Page): Locator {
   return page.locator('[data-testid*="pond-bottom-tile-"]');
 }
 
-/**
- * Anything the current prompt lets the player touch.
- *
- * Waiting on *this* rather than on the countdown matters: the client clears a prompt optimistically
- * the moment it is answered, so the timer can still be on screen for a frame after there is
- * nothing left to click. A test that waits on the timer answers a prompt that has gone.
- */
+/** Anything the current prompt lets the player touch. */
 export function actionable(page: Page): Locator {
   return page.locator(
     'button.action:not(.empty), mj-hand [role="button"]:not([aria-disabled="true"])',
   );
 }
 
-/** Wait until the server is asking this seat for something. */
-export async function awaitPrompt(page: Page, timeout = 20_000): Promise<void> {
-  await expect(actionable(page).first()).toBeVisible({ timeout });
+/** A hand result waiting for *Continue*. */
+export function resultOverlay(page: Page): Locator {
+  return page.locator('[data-testid="agari-overlay"], [data-testid="ryuukyoku-overlay"]');
 }
 
 /**
- * Answer whatever is being asked, the way a player would: decline a call if declining is offered,
- * otherwise discard the first tile the prompt allows.
+ * Wait until the table is asking this seat for something, and return which question it is.
+ *
+ * The game screen carries the open prompt's id in `data-prompt`. Waiting on that rather than on a
+ * button matters: the tiles of a turn just played stay on screen for a frame after it is answered,
+ * and a helper that looked for "something clickable" would click them.
  */
-export async function answerPrompt(page: Page): Promise<void> {
-  await awaitPrompt(page, 6_000);
+export async function awaitPrompt(page: Page, timeout = 20_000): Promise<string> {
+  const open = page.locator('[data-testid="game"][data-prompt]');
+  await expect(open).toHaveCount(1, { timeout });
+  await expect(actionable(page).first()).toBeVisible({ timeout });
+  return (await open.getAttribute('data-prompt')) ?? '';
+}
 
-  const pass = page.getByTestId('action-pass');
-  if (await pass.isVisible()) {
-    await pass.click();
-    return;
+/**
+ * Make one decision, the way `scripts/find-e2e-seeds.ts → scriptedAnswer` does: decline a call if
+ * declining is offered, otherwise discard the leftmost tile the prompt allows; failing both, take
+ * the first button. Waits until the table has taken the answer.
+ *
+ * A hand result on screen comes first: with `dismissResults` it is put away (and that counts as
+ * the step), otherwise this returns `false` and leaves it for the caller to look at. Also `false`
+ * when nothing was asked within `timeout`.
+ */
+export async function answerPrompt(
+  page: Page,
+  timeout = 10_000,
+  dismissResults = false,
+): Promise<boolean> {
+  if (await resultOverlay(page).first().isVisible()) {
+    if (!dismissResults) return false;
+    await dismissResult(page);
+    return true;
   }
 
+  let id: string;
+  try {
+    id = await awaitPrompt(page, timeout);
+  } catch {
+    return false;
+  }
+  // The question can arrive while the last hand's result is still up (the board holds it until
+  // Continue); the result is what the player deals with first.
+  if (await resultOverlay(page).first().isVisible()) {
+    if (!dismissResults) return false;
+    await dismissResult(page);
+    return true;
+  }
+
+  const pass = page.getByTestId('action-pass');
   const tile = selectableTiles(page).first();
-  if (await tile.isVisible()) {
+  if (await pass.isVisible()) {
+    await pass.click();
+  } else if (await tile.isVisible()) {
     // Select, then confirm — the default two-click discard.
     await tile.click();
     await tile.click();
-    return;
+  } else {
+    const button = page.locator('button.action:not(.empty)').first();
+    if (!(await button.isVisible())) return false;
+    await button.click();
+    const variant = page.getByTestId('variant-0');
+    if (await variant.isVisible()) await variant.click();
   }
+  await expect(page.getByTestId('game')).not.toHaveAttribute('data-prompt', id);
+  return true;
+}
 
-  // Neither: some other decision (a win, a kan). Take the first button on offer.
-  const button = page.locator('button.action:not(.empty)').first();
-  if (!(await button.isVisible())) return;
-  await button.click();
-  const variant = page.getByTestId('variant-0');
-  if (await variant.isVisible()) await variant.click();
+/** Answer `count` decisions, waiting for each. */
+export async function answerPrompts(page: Page, count: number): Promise<void> {
+  for (let index = 0; index < count; index += 1) {
+    expect(
+      await answerPrompt(page, 10_000, true),
+      `decision ${String(index + 1)} of ${String(count)}`,
+    ).toBe(true);
+  }
 }
 
 /** Keep answering until `target` shows up, or `maxPrompts` decisions have gone by. */
 export async function playUntil(page: Page, target: Locator, maxPrompts = 30): Promise<void> {
   for (let index = 0; index < maxPrompts; index += 1) {
     if (await target.first().isVisible()) return;
-    try {
-      await answerPrompt(page);
-    } catch {
-      // Nothing to answer just now — the other three seats are playing.
-    }
+    await answerPrompt(page, 3_000);
   }
 }
 
-/** Play until a result overlay appears, or until `maxPrompts` decisions have been answered. */
+/** Play until a hand result is on screen. */
 export async function playToResult(page: Page, maxPrompts = 40): Promise<void> {
-  const overlay = page.locator(
-    '[data-testid="agari-overlay"], [data-testid="ryuukyoku-overlay"], [data-testid="game-end-overlay"]',
-  );
-
-  await playUntil(page, overlay, maxPrompts);
-  await expect(overlay.first()).toBeVisible({ timeout: 20_000 });
+  await playUntil(page, resultOverlay(page), maxPrompts);
+  await expect(resultOverlay(page).first()).toBeVisible({ timeout: 20_000 });
 }
 
-/** Make the mock push a `game:waits`. See `/control/waits` in the mock server. */
-export async function pushWaits(
-  request: APIRequestContext,
-  waits: { tiles: string[]; inMyDiscards?: string[]; furiten?: boolean },
-): Promise<void> {
-  const response = await request.post(`${MOCK_URL}/control/waits`, { data: waits });
-  expect(response.ok()).toBe(true);
+/** Put the current hand result away. */
+export async function dismissResult(page: Page): Promise<void> {
+  const button = page.locator('[data-testid="dismiss-agari"], [data-testid="dismiss-ryuukyoku"]');
+  await button.first().click();
+  await expect(resultOverlay(page)).toHaveCount(0);
+}
+
+/**
+ * Violations that are already ticketed, excused by rule **and** element.
+ *
+ * An entry excuses only the nodes its selector matches, so the same rule failing anywhere else
+ * still fails the test. Each one names the task that removes it; when that task lands, its entry
+ * goes, and the check holds the fix in place.
+ */
+const KNOWN_VIOLATIONS: { rule: string; target: RegExp; until: string }[] = [
+  {
+    // The portrait hand's tiles are 19 × 26 px at 390 px wide (audit card A11Y-05).
+    rule: 'target-size',
+    target: /^mj-tile/,
+    until: 'TASKS.md M4.10 — A11Y-05, 44 px hit areas on the portrait hand',
+  },
+  {
+    // At 360 px the stage renders at scale(0.4), so the auto-buttons inside it are ~10 px tall
+    // whatever their CSS says (24 px since S02). Moving the controls out of the scaled stage is
+    // the portrait-board work of A11Y-04 and A11Y-06.
+    rule: 'target-size',
+    target: /^button\[data-testid="auto-(win|pass|tsumogiri)"\]$/,
+    until: 'TASKS.md M4.9 / M6.6 — A11Y-04, A11Y-06, portrait controls off the scaled stage',
+  },
+];
+
+function excused(rule: string, target: string): boolean {
+  return KNOWN_VIOLATIONS.some((known) => known.rule === rule && known.target.test(target));
+}
+
+/**
+ * Accessibility, on whatever is on screen now (TEST-01).
+ *
+ * Fails on a *serious* or *critical* axe violation, which is the bar `SPEC.md` §9 sets, apart
+ * from the ticketed ones in {@link KNOWN_VIOLATIONS}. The violations are listed in the failure,
+ * one line each, so the report says what to fix.
+ */
+export async function expectAccessible(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  const blocking = results.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => ({
+      ...violation,
+      nodes: violation.nodes.filter(
+        (node) => !excused(violation.id, node.target.map(String).join(' ')),
+      ),
+    }))
+    .filter((violation) => violation.nodes.length > 0);
+  expect(
+    blocking.map(
+      (violation) =>
+        `${violation.impact ?? '?'} ${violation.id}: ${violation.help} — ${violation.nodes
+          .slice(0, 3)
+          .map((node) => node.target.join(' '))
+          .join(', ')}`,
+    ),
+  ).toEqual([]);
 }

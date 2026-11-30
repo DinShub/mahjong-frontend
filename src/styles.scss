@@ -128,3 +128,65 @@ body {
   outline: 2px solid var(--mj-accent);
   outline-offset: 2px;
 }
+
+/*
+ * The plain pages: home, the screens still to be built, not found. Global because they share it
+ * and a component stylesheet each would be the same rules three times over.
+ */
+.mj-page {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem 4rem;
+  display: grid;
+  gap: 1.5rem;
+}
+
+.mj-page h1 {
+  margin: 0;
+  font-size: clamp(1.8rem, 6vw, 2.6rem);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.mj-page h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.mj-page p {
+  margin: 0;
+}
+
+.mj-page .lede {
+  color: var(--mj-text-muted);
+}
+
+.mj-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.55rem 1.2rem;
+  border-radius: 10px;
+  border: 1px solid var(--mj-line);
+  background: var(--mj-surface);
+  color: var(--mj-text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mj-button:hover {
+  background: var(--mj-surface-raised);
+}
+
+.mj-button.primary {
+  background: var(--mj-accent);
+  border-color: transparent;
+  color: var(--mj-accent-ink);
+}
+
+.mj-button.primary:hover {
+  filter: brightness(1.06);
+}

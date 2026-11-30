@@ -52,9 +52,11 @@ import type { PreSelection } from '../state/game.store';
       gap: 4px;
     }
 
+    /* 24 px tall at least: WCAG 2.5.8's floor, which the 360 px phone took them under (A11Y-06). */
     .toggle {
       font: inherit;
       font-size: 11px;
+      min-height: 24px;
       padding: 3px 8px;
       border-radius: 999px;
       border: 1px solid var(--mj-line);

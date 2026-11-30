@@ -43,6 +43,7 @@ export interface PondSlot {
               class="gap"
               [class.rotated]="slot.discard.riichiDeclaration"
               [attr.data-testid]="testId() + '-gap-' + slot.index"
+              role="img"
               [attr.aria-label]="'called tile, position ' + (slot.index + 1)"
             ></span>
           } @else {

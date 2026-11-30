@@ -1,19 +1,14 @@
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { STANDARD_RULES } from '@contracts/actions';
 import type { GameEvent, PlayerInfo, Seat } from '@contracts/actions';
-import { STATS_ROUTES } from '@core/server-contracts/stats';
 import type { ReplayLog } from '@core/server-contracts/stats';
 
-import { APP_CONFIG } from '@core/config/app-config';
 import { SCHEDULER, createTestScheduler } from '@core/time/scheduler';
 
 import { ReplayStore } from './replay.store';
 
-const API = 'http://api.test';
 const GAME_ID = '65a1b2c3d4e5f60718293a4b';
 
 const PLAYERS: PlayerInfo[] = [0, 1, 2, 3].map((seat) => ({
@@ -142,53 +137,29 @@ function log(overrides: Partial<ReplayLog> = {}): ReplayLog {
 
 describe('ReplayStore', () => {
   let store: ReplayStore;
-  let http: HttpTestingController;
   let scheduler: ReturnType<typeof createTestScheduler>;
 
   beforeEach(() => {
     scheduler = createTestScheduler();
     TestBed.configureTestingModule({
-      providers: [
-        ReplayStore,
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        { provide: SCHEDULER, useValue: scheduler },
-        { provide: APP_CONFIG, useValue: { apiUrl: API, socketUrl: API } },
-      ],
+      providers: [ReplayStore, { provide: SCHEDULER, useValue: scheduler }],
     });
     store = TestBed.inject(ReplayStore);
-    http = TestBed.inject(HttpTestingController);
   });
 
-  async function load(body: unknown = log()): Promise<void> {
-    const pending = store.load(GAME_ID);
-    http.expectOne(`${API}${STATS_ROUTES.replay(GAME_ID)}`).flush(body as object);
-    await pending;
+  async function load(): Promise<void> {
+    store.open(log());
+    await Promise.resolve();
   }
 
-  describe('loading', () => {
-    it('validates the response and opens on the first human seat', async () => {
+  describe('opening', () => {
+    it('opens on the first human seat, at the start', async () => {
       await load();
       expect(store.error()).toBeNull();
+      expect(store.loading()).toBe(false);
       expect(store.total()).toBe(EVENTS.length);
       expect(store.viewer()).toBe(0);
       expect(store.cursor()).toBe(0);
-    });
-
-    it('reports a live game as a refusal, not as a crash', async () => {
-      const pending = store.load(GAME_ID);
-      http
-        .expectOne(`${API}${STATS_ROUTES.replay(GAME_ID)}`)
-        .flush({ code: 'GAME_NOT_FINISHED' }, { status: 403, statusText: 'Forbidden' });
-      await pending;
-      expect(store.error()).toContain('still being played');
-      expect(store.log()).toBeNull();
-    });
-
-    it('refuses a log that does not match the contract', async () => {
-      await load({ gameId: GAME_ID, events: 'not an array' });
-      expect(store.error()).not.toBeNull();
-      expect(store.log()).toBeNull();
     });
   });
 

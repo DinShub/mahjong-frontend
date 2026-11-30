@@ -1,7 +1,10 @@
 import { Injectable, computed, effect, signal } from '@angular/core';
 
+import type { BotLevel } from '@contracts/actions';
+
 import { DEFAULT_LOCALE, STORAGE_KEY } from '@core/i18n/locale';
 import type { Locale } from '@core/i18n/locale';
+import type { CoachMode } from '@core/storage/schema';
 
 /**
  * Player preferences.
@@ -42,7 +45,26 @@ export interface Settings {
    * optional"* — is why `voice` starts at 0 rather than at a level with nothing to play.
    */
   sound: { sfx: number; voice: number };
+  /**
+   * **[S02]** The shape of this object. Absent in everything stored before the trainer pivot,
+   * which is schema 1; {@link migrateSettings} brings any older object up to {@link SETTINGS_VERSION}.
+   */
+  schemaVersion: number;
+  /** **[S02]** Bots answer at once instead of pausing to "think". Never changes what they play. */
+  fastBots: boolean;
+  /** **[S02]** The level a new game's three bots play at (`SPEC.md` §7.3). */
+  botLevel: BotLevel;
+  /** **[S02]** The coach mode a new game starts in (`SPEC.md` A11). Used from M4. */
+  coachMode: CoachMode;
 }
+
+/**
+ * The settings schema.
+ *
+ * 1. Everything up to the multiplayer client's last release (no `schemaVersion` field).
+ * 2. The trainer pivot: `fastBots`, `botLevel`, `coachMode`.
+ */
+export const SETTINGS_VERSION = 2;
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'classic-green',
@@ -56,31 +78,66 @@ export const DEFAULT_SETTINGS: Settings = {
   reduceMotion: null,
   locale: DEFAULT_LOCALE,
   sound: { sfx: 0.7, voice: 0 },
+  schemaVersion: SETTINGS_VERSION,
+  fastBots: false,
+  botLevel: 'normal',
+  coachMode: 'silent',
 };
 
 export { STORAGE_KEY };
 
-function read(): Settings {
+/**
+ * Bring a stored settings object, of any version, up to the current one (AC-S3).
+ *
+ * The rule is the one this file has always followed — *merge, never replace* — made explicit and
+ * versioned: every value the player stored survives, and each field a later version added takes
+ * its default. A value of the wrong type (hand-edited storage, a field renamed long ago) is
+ * dropped for its default rather than allowed to reach a component that trusts the type.
+ * `sound` is merged one level deeper, so a stored `{ sfx }` from before the voice channel existed
+ * does not leave `voice` undefined for a slider to bind to.
+ */
+export function migrateSettings(stored: unknown): Settings {
+  if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) {
+    return DEFAULT_SETTINGS;
+  }
+  const raw = stored as Record<string, unknown>;
+  const merged: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+  for (const [key, fallback] of Object.entries(DEFAULT_SETTINGS)) {
+    if (key === 'sound' || key === 'schemaVersion' || !(key in raw)) continue;
+    const value = raw[key];
+    const nullable = key === 'reduceMotion';
+    if (
+      typeof value === typeof fallback ||
+      (nullable && (value === null || typeof value === 'boolean'))
+    ) {
+      merged[key] = value;
+    }
+  }
+  const sound = typeof raw['sound'] === 'object' && raw['sound'] !== null ? raw['sound'] : {};
+  merged['sound'] = { ...DEFAULT_SETTINGS.sound, ...sound };
+  merged['schemaVersion'] = SETTINGS_VERSION;
+  return merged as unknown as Settings;
+}
+
+/** The stored settings, upgraded, and whether the upgrade changed what is stored. */
+function read(): { settings: Settings; upgraded: boolean } {
   try {
     const raw = globalThis.localStorage?.getItem(STORAGE_KEY);
-    if (raw == null) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<Settings>;
-    // Merge rather than replace: a setting added in a later release must not reset the others.
-    // `sound` is merged one level deeper for the same reason — a stored `{ sfx }` from before the
-    // voice channel existed must not leave `voice` undefined for a slider to bind to.
+    if (raw == null) return { settings: DEFAULT_SETTINGS, upgraded: false };
+    const parsed = JSON.parse(raw) as { schemaVersion?: unknown };
     return {
-      ...DEFAULT_SETTINGS,
-      ...parsed,
-      sound: { ...DEFAULT_SETTINGS.sound, ...(parsed.sound ?? {}) },
+      settings: migrateSettings(parsed),
+      upgraded: parsed.schemaVersion !== SETTINGS_VERSION,
     };
   } catch {
-    return DEFAULT_SETTINGS;
+    return { settings: DEFAULT_SETTINGS, upgraded: false };
   }
 }
 
 @Injectable({ providedIn: 'root' })
 export class SettingsService {
-  private readonly _settings = signal<Settings>(read());
+  private readonly stored = read();
+  private readonly _settings = signal<Settings>(this.stored.settings);
   readonly settings = this._settings.asReadonly();
 
   private readonly systemReducedMotion = signal(matchReducedMotion());
@@ -95,6 +152,9 @@ export class SettingsService {
   readonly suitColour = computed(() => this._settings().suitColour);
   readonly locale = computed(() => this._settings().locale);
   readonly sound = computed(() => this._settings().sound);
+  readonly fastBots = computed(() => this._settings().fastBots);
+  readonly botLevel = computed(() => this._settings().botLevel);
+  readonly coachMode = computed(() => this._settings().coachMode);
 
   /** The setting wins where the player expressed one; otherwise the operating system does. */
   readonly reducedMotion = computed(
@@ -115,6 +175,9 @@ export class SettingsService {
     // …and once at construction, before the first effect runs, because the app initializer
     // constructs this service precisely so the stored theme is on the page before first paint.
     applyThemeClass(this._settings().theme);
+
+    // An older object is written back once in the current shape, so the upgrade happens once.
+    if (this.stored.upgraded) this.persist(this._settings());
   }
 
   /**

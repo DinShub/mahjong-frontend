@@ -4,11 +4,10 @@ import {
   computed,
   effect,
   inject,
-  input,
   signal,
 } from '@angular/core';
-import type { OnDestroy } from '@angular/core';
-import { Router } from '@angular/router';
+import type { OnDestroy, OnInit } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 
 import type { ClientAction } from '@contracts/actions';
 import { compareTileStr } from '@contracts/tiles';
@@ -16,19 +15,16 @@ import type { TileStr } from '@contracts/tiles';
 
 import { ViewportService } from '@core/layout/viewport.service';
 import { SettingsService } from '@core/settings/settings.service';
-import { SocketService } from '@core/socket/socket.service';
 import { SoundService } from '@core/sound/sound.service';
 
 import { TileSpriteService } from '@shared/tiles/tile-sprite.service';
 
-import { TableStore } from '../table/table.store';
 import { playGameSounds } from './game-sound';
+import { PlayService } from './play.service';
 import { ActionBarComponent } from './input/action-bar.component';
 import { discardTiles, riichiTiles } from './input/action-slots';
 import { PreSelectionComponent } from './input/pre-selection.component';
-import { PromptClock } from './input/prompt-clock';
 import { AgariOverlayComponent } from './overlays/agari-overlay.component';
-import { ConnectionOverlayComponent } from './overlays/connection-overlay.component';
 import { GameEndOverlayComponent } from './overlays/game-end-overlay.component';
 import { HandTransitionComponent } from './overlays/hand-transition.component';
 import { LeaveGameComponent } from './overlays/leave-game.component';
@@ -45,6 +41,11 @@ import type { PreSelection } from './state/game.store';
 /**
  * The game screen: store in, board and buttons out.
  *
+ * **[S02]** The game is a `LocalTable` in this tab (`PlayService`). `/play` resumes the unfinished
+ * game or deals a new one; `/play?seed=…` deals that seed, and `/play?new=1` a fresh one. Either
+ * query is dropped from the address once the game exists, so a reload resumes it instead of
+ * dealing it again. There is no turn clock (`SPEC.md` §5.3).
+ *
  * All the *policy* of input lives here rather than in the render components — one click or two,
  * what riichi mode allows, what a key does — because it is the part that has to agree with itself
  * across four different ways of doing the same thing (click, drag, keyboard, auto-button), and
@@ -58,7 +59,6 @@ import type { PreSelection } from './state/game.store';
     AgariOverlayComponent,
     BoardComponent,
     BoardPortraitComponent,
-    ConnectionOverlayComponent,
     GameEndOverlayComponent,
     HandTransitionComponent,
     LeaveGameComponent,
@@ -71,6 +71,9 @@ import type { PreSelection } from './state/game.store';
     class: 'mj-game',
     '(window:keydown)': 'onKey($event)',
     '[attr.data-testid]': '"game"',
+    // Which question is open, if any. A test that answers one waits for this to change before it
+    // looks for the next, instead of clicking the tiles of a turn that has already been played.
+    '[attr.data-prompt]': 'store.prompt()?.promptId ?? null',
   },
   template: `
     <mj-stage>
@@ -81,7 +84,7 @@ import type { PreSelection } from './state/game.store';
             [interactive]="store.canAct()"
             [selectableTiles]="selectableTiles()"
             [selectedSlot]="selectedSlot()"
-            [deadlineProgress]="clock.progress()"
+            [deadlineProgress]="null"
             [uraIndicators]="store.uraIndicators()"
             [scoreDeltas]="store.scoreDeltas()"
             (pick)="onPick($event)"
@@ -93,7 +96,7 @@ import type { PreSelection } from './state/game.store';
             [interactive]="store.canAct()"
             [selectableTiles]="selectableTiles()"
             [selectedSlot]="selectedSlot()"
-            [deadlineProgress]="clock.progress()"
+            [deadlineProgress]="null"
             [uraIndicators]="store.uraIndicators()"
             [scoreDeltas]="store.scoreDeltas()"
             (pick)="onPick($event)"
@@ -115,11 +118,6 @@ import type { PreSelection } from './state/game.store';
             (toggleRiichiMode)="riichiMode.set($event)"
           />
           <div class="clock-row">
-            @if (clock.remainingSeconds(); as seconds) {
-              <span class="clock" [class.urgent]="clock.urgent()" data-testid="deadline">
-                {{ seconds }}s
-              </span>
-            }
             <mj-pre-selection [state]="store.preSelection()" (armToggled)="onToggle($event)" />
           </div>
         </div>
@@ -154,29 +152,21 @@ import type { PreSelection } from './state/game.store';
             [players]="store.players()"
             [config]="current.config"
             [seed]="ended.seed"
-            (leave)="toLobby()"
+            (leave)="toHome()"
           />
         }
+      } @else if (play.status() === 'failed') {
+        <div class="waiting" role="alert" data-testid="game-failed">
+          <p>This game could not continue: {{ play.error() }}</p>
+          <button type="button" class="primary" data-testid="game-new" (click)="newGame()">
+            Start a new game
+          </button>
+        </div>
       } @else {
         <div class="waiting" data-testid="game-waiting">
           <span class="spinner" aria-hidden="true"></span>
-          <p>Joining the table…</p>
+          <p>Dealing…</p>
         </div>
-      }
-
-      <mj-connection-overlay
-        [status]="socket.status()"
-        [resyncing]="store.resyncing()"
-        [demoted]="socket.demoted()"
-        [botTakeover]="takenOverByBot()"
-        (reload)="reload()"
-        (reclaim)="reclaim()"
-      />
-
-      @if (view() !== null && store.isSpectator()) {
-        <p class="watching" role="status" data-testid="spectating">
-          Watching — you have no seat at this table
-        </p>
       }
 
       <mj-leave-game
@@ -228,33 +218,6 @@ import type { PreSelection } from './state/game.store';
       gap: 10px;
     }
 
-    .clock {
-      font-variant-numeric: tabular-nums;
-      font-weight: 700;
-      font-size: 15px;
-      min-width: 44px;
-      text-align: right;
-    }
-
-    .clock.urgent {
-      color: var(--mj-danger);
-    }
-
-    /* A board you cannot act on looks identical to one that has stopped responding. Say which. */
-    .watching {
-      position: absolute;
-      inset-block-start: 10px;
-      inset-inline-start: 50%;
-      translate: -50% 0;
-      margin: 0;
-      padding: 4px 14px;
-      border-radius: 999px;
-      background: var(--mj-surface-raised);
-      border: 1px solid var(--mj-line);
-      font-size: 13px;
-      font-weight: 600;
-    }
-
     .waiting {
       position: absolute;
       inset: 0;
@@ -300,19 +263,15 @@ import type { PreSelection } from './state/game.store';
     }
   `,
 })
-export class GameComponent implements OnDestroy {
+export class GameComponent implements OnInit, OnDestroy {
   protected readonly store = inject(GameStore);
-  protected readonly socket = inject(SocketService);
-  protected readonly clock = inject(PromptClock);
+  protected readonly play = inject(PlayService);
   protected readonly viewport = inject(ViewportService);
   private readonly settings = inject(SettingsService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly sprite = inject(TileSpriteService);
   private readonly sound = inject(SoundService);
-  private readonly table = inject(TableStore);
-
-  /** Bound from the route (`withComponentInputBinding`). */
-  readonly tableId = input<string>('');
 
   protected readonly actionStyle = boxStyle(ACTION_BOX);
   protected readonly riichiMode = signal(false);
@@ -329,20 +288,10 @@ export class GameComponent implements OnDestroy {
     return this.riichiMode() ? riichiTiles(prompt) : discardTiles(prompt);
   });
 
-  protected readonly takenOverByBot = computed(() => {
-    const mine = this.store.mySeat();
-    return mine !== null && this.store.botTakeover().includes(mine);
-  });
-
   constructor() {
     this.sprite.install();
     this.viewport.measure();
     playGameSounds();
-
-    effect(() => {
-      const id = this.tableId();
-      if (id.length > 0) this.store.attach(id);
-    });
 
     // A new prompt is a new decision: anything half-chosen for the previous one is stale.
     effect(() => {
@@ -352,8 +301,24 @@ export class GameComponent implements OnDestroy {
     });
   }
 
+  ngOnInit(): void {
+    const query = this.route.snapshot.queryParamMap;
+    const seed = query.get('seed');
+    const fresh = query.get('new') !== null;
+    void this.play.open(seed !== null && seed.length > 0 ? { seed } : { fresh }).then(() => {
+      // The game exists now; the address must not deal it again on a reload.
+      if (seed !== null || fresh) {
+        void this.router.navigate([], {
+          relativeTo: this.route,
+          queryParams: {},
+          replaceUrl: true,
+        });
+      }
+    });
+  }
+
   ngOnDestroy(): void {
-    this.store.detach();
+    this.play.close();
   }
 
   // -------------------------------------------------------------------------
@@ -486,34 +451,20 @@ export class GameComponent implements OnDestroy {
   }
 
   // -------------------------------------------------------------------------
-  // Connection affordances
+  // Leaving
   // -------------------------------------------------------------------------
 
-  protected reload(): void {
-    globalThis.location?.reload();
+  protected toHome(): void {
+    void this.router.navigate(['/']);
   }
 
-  protected reclaim(): void {
-    // Open decision 3's default: a seat comes back on the player's next action, not on a request.
-    // Reconnecting the socket is what puts them in front of one.
-    this.socket.reconnect();
+  protected newGame(): void {
+    void this.play.open({ fresh: true });
   }
 
-  protected toLobby(): void {
-    void this.router.navigate(['/lobby']);
-  }
-
-  /**
-   * Leave the table, then go to the lobby.
-   *
-   * The order matters and the `await` is the point: navigating first destroys this component and
-   * the socket call with it, so the server would only find out when the socket dropped — which is
-   * the same "did they crash or did they go?" the button exists to answer. Navigating even when
-   * the call fails is deliberate: a player who has asked to leave is leaving.
-   */
-  protected async leaveGame(): Promise<void> {
+  /** The game is saved after every action, so leaving is just going: *Play* picks it up again. */
+  protected leaveGame(): void {
     this.leaving.set(false);
-    await this.table.leave(this.tableId());
-    this.toLobby();
+    this.toHome();
   }
 }

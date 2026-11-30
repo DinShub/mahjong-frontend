@@ -45,7 +45,7 @@ export class BackLinkComponent {
   private readonly router = inject(Router);
 
   /** Where to go when there is no history — a link opened directly. */
-  readonly fallback = input<string>('/lobby');
+  readonly fallback = input<string>('/');
   readonly label = input($localize`:@@nav.back:Back`);
 
   protected back(): void {

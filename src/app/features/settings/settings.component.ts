@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormsModule } from '@angular/forms';
 
 import { SettingsService } from '@core/settings/settings.service';
+import type { BotLevel } from '@contracts/actions';
 import type {
   DiscardMode,
   ThemeName,
@@ -33,9 +34,9 @@ import { TileComponent } from '@shared/tiles/tile.component';
  * it is worse than one that explains why it is off.
  *
  * Changes are stored locally and immediately; there is no Save button because there is nothing to
- * fail. Server-side persistence is a separate matter — `users.settings` exists in
- * `docs/09-database.md` and `docs/06-backend.md` §2 gives `PATCH /users/me` only `displayName` and
- * `avatarId`, so syncing preferences across devices needs an endpoint that is not specified yet.
+ * fail, and no server to sync them to (`SPEC.md` A3).
+ *
+ * **[S02]** A Bots section: the level new games are dealt with, and *Fast bots*.
  */
 @Component({
   selector: 'mj-settings',
@@ -198,6 +199,44 @@ import { TileComponent } from '@shared/tiles/tile.component';
             }
           </div>
         </div>
+      </section>
+
+      <section class="panel">
+        <h2>Bots</h2>
+
+        <div class="field">
+          <span class="label" id="mj-bot-level">Bot level</span>
+          <div class="group" role="radiogroup" aria-labelledby="mj-bot-level">
+            @for (option of botLevels; track option.value) {
+              <button
+                type="button"
+                class="chip"
+                role="radio"
+                [class.on]="settings.botLevel() === option.value"
+                [attr.aria-checked]="settings.botLevel() === option.value"
+                [attr.data-testid]="'bot-level-' + option.value"
+                (click)="settings.set('botLevel', option.value)"
+              >
+                {{ option.label }}
+              </button>
+            }
+          </div>
+          <p class="hint">All three bots play at this level. It applies from your next game.</p>
+        </div>
+
+        <label class="check">
+          <input
+            type="checkbox"
+            [ngModel]="settings.fastBots()"
+            (ngModelChange)="settings.set('fastBots', $event)"
+            name="fastBots"
+            data-testid="fast-bots"
+          />
+          <span>Fast bots</span>
+        </label>
+        <p class="hint">
+          Bots answer at once instead of pausing to think. They play exactly the same moves.
+        </p>
       </section>
 
       <section class="panel">
@@ -439,6 +478,12 @@ export class SettingsComponent {
     { value: 'romaji', label: $localize`:@@settings.yakuRomaji:Romaji` },
     { value: 'kanji', label: $localize`:@@settings.yakuKanji:Kanji` },
     { value: 'english', label: $localize`:@@settings.yakuEnglish:English` },
+  ];
+
+  protected readonly botLevels: { value: BotLevel; label: string }[] = [
+    { value: 'easy', label: 'Easy' },
+    { value: 'normal', label: 'Normal' },
+    { value: 'hard', label: 'Hard' },
   ];
 
   protected readonly tileNamings: { value: TileNaming; label: string }[] = [

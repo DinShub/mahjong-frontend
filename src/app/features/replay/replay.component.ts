@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import type { OnDestroy, OnInit } from '@angular/core';
 
 import type { AgariEvent, RyuukyokuEvent, Seat } from '@contracts/actions';
+import type { ReplayLog } from '@core/server-contracts/stats';
 
 import { ViewportService } from '@core/layout/viewport.service';
 
@@ -15,8 +16,6 @@ import { BackLinkComponent } from '@shared/nav/back-link.component';
 
 import { ReplayStore, SPEEDS } from './replay.store';
 import type { ReplaySpeed, ReplayViewer } from './replay.store';
-import { verifyReplay } from './verify-seed';
-import type { SeedVerdict } from './verify-seed';
 
 /**
  * The replay viewer.
@@ -27,10 +26,10 @@ import type { SeedVerdict } from './verify-seed';
  * component owns no game state at all, which is why the board it renders is the same
  * `<mj-board>` the live game renders and not a read-only copy of one.
  *
- * The seed button is the other half of `docs/11-nonfunctional.md` §1's commit-reveal: the server
- * published `sha256(seed)` before the deal and the seed itself at the end, and this checks the two
- * against a wall it derives itself. See `verify-seed.ts` for why that code is deliberately not
- * shared with the server's.
+ * **[S02]** The *Verify the wall* button is gone with the server it distrusted (`SPEC.md` §3), and
+ * the log is handed in rather than fetched. Nothing routes here until M4.7 builds the review
+ * screen on it; until then it is kept compiling and tested so that work starts from a viewer that
+ * still works.
  */
 @Component({
   selector: 'mj-replay',
@@ -178,28 +177,7 @@ import type { SeedVerdict } from './verify-seed';
           </div>
 
           <mj-back-link class="back" />
-
-          <button
-            type="button"
-            class="ghost verify"
-            data-testid="replay-verify"
-            [disabled]="verifying()"
-            (click)="verify()"
-          >
-            {{ verifying() ? labels.verifying : labels.verify }}
-          </button>
         </div>
-
-        @if (verdictText(); as text) {
-          <p
-            class="verdict"
-            [class.bad]="verdict()?.status !== 'ok'"
-            role="status"
-            data-testid="replay-verdict"
-          >
-            {{ text }}
-          </p>
-        }
       </div>
     }
   `,
@@ -343,20 +321,6 @@ import type { SeedVerdict } from './verify-seed';
       margin-inline-start: auto;
     }
 
-    .verify {
-      margin-inline-start: 0;
-    }
-
-    .verdict {
-      margin: 0;
-      font-size: 0.85rem;
-      color: var(--mj-ok, var(--mj-text-muted));
-    }
-
-    .verdict.bad {
-      color: var(--mj-danger);
-    }
-
     .sr-only {
       position: absolute;
       width: 1px;
@@ -371,8 +335,8 @@ export class ReplayComponent implements OnInit, OnDestroy {
   protected readonly store = inject(ReplayStore);
   protected readonly viewport = inject(ViewportService);
 
-  /** From the route (`withComponentInputBinding`). */
-  readonly gameId = input.required<string>();
+  /** The game to show, rebuilt from a stored action list. */
+  readonly log = input.required<ReplayLog>();
 
   protected readonly speeds = SPEEDS;
 
@@ -393,14 +357,7 @@ export class ReplayComponent implements OnInit, OnDestroy {
     position: $localize`:@@replay.position:Position`,
     viewpoint: $localize`:@@replay.viewpoint:Viewpoint`,
     speed: $localize`:@@replay.speed:Speed`,
-    verify: $localize`:@@replay.verify:Verify the wall`,
-    verifying: $localize`:@@replay.verifying:Verifying…`,
   };
-
-  private readonly _verdict = signal<SeedVerdict | null>(null);
-  private readonly _verifying = signal(false);
-  protected readonly verdict = this._verdict.asReadonly();
-  protected readonly verifying = this._verifying.asReadonly();
 
   protected readonly players = computed(() => this.store.log()?.players ?? []);
 
@@ -434,27 +391,8 @@ export class ReplayComponent implements OnInit, OnDestroy {
     return result?.t === 'ryuukyoku' ? result : null;
   });
 
-  protected readonly verdictText = computed(() => {
-    const verdict = this._verdict();
-    if (verdict === null) return null;
-    switch (verdict.status) {
-      case 'ok':
-        return `Verified: the seed matches the hash published before the game, and all ${String(
-          verdict.hands.length,
-        )} deals follow from it.`;
-      case 'hash-mismatch':
-        return 'The seed does not match the hash published at the start of this game.';
-      case 'deal-mismatch': {
-        const bad = verdict.hands.filter((hand) => !hand.matches).map((hand) => hand.handIndex + 1);
-        return `The seed is genuine but hand ${bad.join(', ')} was not dealt from it.`;
-      }
-      case 'unverifiable':
-        return `Could not verify: ${verdict.reason}.`;
-    }
-  });
-
   ngOnInit(): void {
-    void this.store.load(this.gameId());
+    this.store.open(this.log());
   }
 
   ngOnDestroy(): void {
@@ -488,17 +426,6 @@ export class ReplayComponent implements OnInit, OnDestroy {
         return;
       default:
         return;
-    }
-  }
-
-  protected async verify(): Promise<void> {
-    const log = this.store.log();
-    if (log === null) return;
-    this._verifying.set(true);
-    try {
-      this._verdict.set(await verifyReplay(log));
-    } finally {
-      this._verifying.set(false);
     }
   }
 }

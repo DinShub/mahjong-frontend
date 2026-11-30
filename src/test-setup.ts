@@ -13,12 +13,11 @@ import {
 import { getTestBed } from '@angular/core/testing';
 
 /**
- * jsdom ships no Web Crypto, and the seed verifier of `features/replay/verify-seed.ts` is built on
- * `crypto.subtle.digest`. Node's implementation is the same WebCrypto standard a browser exposes,
- * so this restores the platform rather than stubbing it — the SHA-256 the test checks against the
- * server's golden values is a real one.
+ * jsdom ships no Web Crypto, and a new game's id comes from `crypto.randomUUID()`. Node's
+ * implementation is the same WebCrypto standard a browser exposes, so this restores the platform
+ * rather than stubbing it.
  */
-if (globalThis.crypto?.subtle === undefined) {
+if (globalThis.crypto?.randomUUID === undefined) {
   Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
 }
 

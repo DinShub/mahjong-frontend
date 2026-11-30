@@ -79,7 +79,9 @@ describe('EventQueue', () => {
     expect(queue.pending()).toBe(0);
   });
 
-  it('catches up past a hold too', () => {
+  it('keeps a result on screen through a backlog, then catches up behind it', () => {
+    // [S02] With the table in the tab, the next hand arrives in the same tick as the win. The win
+    // still has to be readable.
     const queue = makeQueue();
     queue.push(AGARI, 1);
     expect(queue.holding()).toBe(true);
@@ -87,8 +89,21 @@ describe('EventQueue', () => {
     for (let index = 0; index < CATCH_UP_THRESHOLD + 1; index += 1) {
       queue.push(discard('1m'), index + 2);
     }
-    expect(queue.holding()).toBe(false);
+    expect(queue.holding()).toBe(true);
+    expect(applied).toHaveLength(1);
+
+    queue.dismiss();
     expect(applied).toHaveLength(CATCH_UP_THRESHOLD + 2);
+    expect(queue.pending()).toBe(0);
+  });
+
+  it('catches up past a hold when told to flush', () => {
+    const queue = makeQueue();
+    queue.push(AGARI, 1);
+    queue.push(discard('1m'), 2);
+    queue.flush();
+    expect(queue.holding()).toBe(false);
+    expect(applied).toHaveLength(2);
   });
 
   it('holds on a result until dismissed', () => {

@@ -53,7 +53,6 @@ describe('pure boundary — lint', () => {
       'a type-only @features alias',
     ],
     ["import { TileComponent } from '../app/shared/tiles/tile.component';", 'a relative path'],
-    ["import { environment } from '@env';", 'the environment'],
   ])('rejects %s (%s) in src/engine', async (line) => {
     const errors = await restrictedImportErrors('engine', `${line}\n\nexport const probe = 1;\n`);
     expect(errors).toHaveLength(1);

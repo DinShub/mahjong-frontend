@@ -158,9 +158,10 @@ const REASON_LABEL: Readonly<Record<RyuukyokuReason, string>> = {
       font-weight: 700;
     }
 
+    /* Full-strength text: the muted ink on the raised surface is 3.9:1, under AA for 11 px. */
     .badge.noten {
       background: var(--mj-surface-raised);
-      color: var(--mj-text-muted);
+      color: var(--mj-text);
     }
 
     .hand {

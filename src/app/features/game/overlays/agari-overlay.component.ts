@@ -210,8 +210,10 @@ interface YakuRow {
       font-weight: 700;
     }
 
+    /* Full-strength and bold rather than the accent: gold on the green sheet is 4.3:1, under AA. */
     .yaku .points {
-      color: var(--mj-accent);
+      color: var(--mj-text);
+      font-weight: 800;
     }
 
     .deltas {

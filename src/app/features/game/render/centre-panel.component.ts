@@ -96,7 +96,7 @@ interface ScoreSlot {
           </span>
         }
         @if (slot.riichi) {
-          <span class="stick" aria-label="in riichi"></span>
+          <span class="stick" role="img" aria-label="in riichi"></span>
         }
         <span class="sr-only">{{ slot.name }}, {{ slot.score }} points</span>
       </div>

@@ -1,0 +1,83 @@
+import { expect, test } from '@playwright/test';
+
+import { expectAccessible } from './support/app';
+
+/** The settings screen (`SPEC.md` §7.6). Moved here from `around-the-game.spec.ts` in S02. */
+test.describe('settings', () => {
+  test('is reachable from home and passes the accessibility check', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('to-settings').click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await expectAccessible(page);
+  });
+
+  test('changes the theme, and the change survives a reload', async ({ page }) => {
+    await page.goto('/settings');
+    await page.getByTestId('theme-dark').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByTestId('theme-dark')).toHaveAttribute('aria-checked', 'true');
+    await expectAccessible(page);
+  });
+
+  test('shows the yaku naming choice as the thing it changes', async ({ page }) => {
+    await page.goto('/settings');
+    await expect(page.getByTestId('yaku-sample')).toContainText('riichi');
+    await page.getByTestId('yaku-kanji').click();
+    await expect(page.getByTestId('yaku-sample')).toContainText('立直');
+    await page.getByTestId('yaku-english').click();
+    await expect(page.getByTestId('yaku-sample')).toContainText('Ready hand');
+  });
+
+  test('has an honest voice slider', async ({ page }) => {
+    await page.goto('/settings');
+    // Ships silent, so the voice channel has nothing behind it and says so rather than offering a
+    // volume control for silence.
+    await expect(page.getByTestId('volume-voice')).toBeDisabled();
+    await expect(page.getByTestId('voice-note')).toBeVisible();
+    await expect(page.getByTestId('volume-sfx')).toBeEnabled();
+  });
+
+  test('keeps the bot settings, and Fast bots applies to the next game', async ({ page }) => {
+    await page.goto('/settings');
+    await page.getByTestId('bot-level-hard').click();
+    await page.getByTestId('fast-bots').check();
+    await page.reload();
+    await expect(page.getByTestId('bot-level-hard')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('fast-bots')).toBeChecked();
+  });
+
+  test('switches the interface to Japanese and back', async ({ page }) => {
+    await page.goto('/settings');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+
+    await page.getByTestId('locale-ja').click();
+    // The locale is installed before bootstrap, so this reloads — and the reloaded app is the one
+    // that has to be in Japanese.
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+    await expect(page.getByRole('heading', { name: '設定' })).toBeVisible();
+    await expect(page.getByTestId('locale-ja')).toHaveAttribute('aria-checked', 'true');
+
+    await page.getByTestId('locale-en').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  });
+
+  test('resets everything back to the defaults', async ({ page }) => {
+    await page.goto('/settings');
+    await page.getByTestId('theme-dark').click();
+    await page.getByTestId('yaku-kanji').click();
+    await page.getByTestId('discard-one-click').click();
+
+    await page.getByTestId('reset-settings').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'classic-green');
+    await expect(page.getByTestId('yaku-romaji')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('discard-select-confirm')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+  });
+});

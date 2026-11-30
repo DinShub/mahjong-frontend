@@ -85,9 +85,14 @@ export class EventQueue {
   push(event: GameEvent, seq: number): void {
     this.queue.push({ event, seq });
     this._pending.set(this.queue.length);
-    // A backlog this deep is a backgrounded tab or a resync landing: catch up through everything,
-    // results included. The hands it skips are ones nobody was watching.
-    if (this.queue.length > this.options.catchUpThreshold) this.startCatchUp(false);
+    // A backlog this deep means the game is ahead of the board: catch up, without the animations.
+    // **[S02]** A result on screen is kept, though. On the server's socket a burst this size was a
+    // backgrounded tab coming back, and skipping the hands in it skipped nothing anyone watched.
+    // With the table in the tab and *Fast bots* on, the next hand is dealt and played up to the
+    // player's turn in the same tick as the win — every result would be skipped the moment it
+    // appeared. The player reads it, presses Continue (or the hold times out), and the board
+    // catches up from there.
+    if (this.queue.length > this.options.catchUpThreshold) this.startCatchUp(true);
     this.drain();
   }
 
@@ -153,8 +158,9 @@ export class EventQueue {
 
     this.catchingUp = true;
     this.catchUpKeepsHolds = next;
-    // A dwell already running belongs to the old, unhurried pace.
-    if (this.timer !== null) {
+    // A dwell already running belongs to the old, unhurried pace — unless it is a result being held
+    // and this catch-up keeps holds.
+    if (this.timer !== null && !(next && this._holding())) {
       this.cancelTimer();
       this._holding.set(false);
     }

@@ -1,16 +1,11 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
 
 import type { GameEvent, Seat } from '@contracts/actions';
 import { project } from '@contracts/project';
 import type { Viewer } from '@contracts/project';
-import { replayLogSchema } from '@core/server-contracts/schemas';
-import { STATS_ROUTES } from '@core/server-contracts/stats';
 import type { ReplayLog } from '@core/server-contracts/stats';
 import type { PlayerView } from '@contracts/views';
 
-import { APP_CONFIG } from '@core/config/app-config';
 import { SCHEDULER } from '@core/time/scheduler';
 import type { TimerHandle } from '@core/time/scheduler';
 
@@ -50,8 +45,6 @@ const STEP_MS = 700;
  */
 @Injectable()
 export class ReplayStore {
-  private readonly http = inject(HttpClient);
-  private readonly config = inject(APP_CONFIG);
   private readonly scheduler = inject(SCHEDULER);
 
   private readonly _log = signal<ReplayLog | null>(null);
@@ -151,28 +144,22 @@ export class ReplayStore {
   // Loading
   // -------------------------------------------------------------------------
 
-  async load(gameId: string): Promise<void> {
+  /**
+   * Open a log.
+   *
+   * **[S02]** This fetched the log from the server's `GET /replays/:gameId` until the server was
+   * retired. A stored game's log is rebuilt locally now, by replaying its actions, and handed in;
+   * M4.7 builds the review screen on that and drops `ReplayLog` itself.
+   */
+  open(log: ReplayLog): void {
     this.pause();
-    this._loading.set(true);
     this._error.set(null);
-    this._log.set(null);
+    this._loading.set(false);
+    this._log.set(log);
     this._cursor.set(0);
-    try {
-      const raw = await firstValueFrom(
-        this.http.get<unknown>(`${this.config.apiUrl}${STATS_ROUTES.replay(gameId)}`),
-      );
-      // Validated with the server's own schema rather than trusted: a replay that has drifted is
-      // better as one error than as a board that folds two thirds of a game and stops.
-      this._log.set(replayLogSchema.parse(raw) as ReplayLog);
-      // A replay opens on the first human seat, because that is whose game it usually is.
-      const parsed = this._log();
-      const human = parsed?.players.findIndex((player) => !player.isBot) ?? -1;
-      this.setViewer(human < 0 ? 0 : (human as Seat));
-    } catch (error) {
-      this._error.set(describeError(error));
-    } finally {
-      this._loading.set(false);
-    }
+    // A replay opens on the first human seat, because that is whose game it usually is.
+    const human = log.players.findIndex((player) => !player.isBot);
+    this.setViewer(human < 0 ? 0 : (human as Seat));
   }
 
   // -------------------------------------------------------------------------
@@ -250,20 +237,5 @@ export class ReplayStore {
 
   destroy(): void {
     this.pause();
-  }
-}
-
-function describeError(error: unknown): string {
-  if (!(error instanceof HttpErrorResponse)) {
-    return error instanceof Error ? error.message : 'the replay could not be loaded';
-  }
-  const body = error.error as { code?: string } | null;
-  switch (body?.code) {
-    case 'GAME_NOT_FINISHED':
-      return 'This game is still being played. Replays are available once a game ends.';
-    case 'NOT_FOUND':
-      return 'No such game.';
-    default:
-      return error.status === 0 ? 'The server is unreachable.' : 'The replay could not be loaded.';
   }
 }

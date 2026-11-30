@@ -29,17 +29,12 @@ const aliases = [
   ...alias('@core', 'src/app/core'),
   ...alias('@features', 'src/app/features'),
   ...alias('@shared', 'src/app/shared'),
-  { find: /^@env$/, replacement: `${root}src/environments/environment.ts` },
 ];
 
-/** Files the Angular compiler handles: the app, its environments, and the test setup. */
+/** Files the Angular compiler handles: the app and the test setup. */
 function isAppSource(id: string): boolean {
   const path = id.replace(/\\/g, '/');
-  return (
-    path.startsWith(`${root}src/app/`) ||
-    path.startsWith(`${root}src/environments/`) ||
-    path === `${root}src/test-setup.ts`
-  );
+  return path.startsWith(`${root}src/app/`) || path === `${root}src/test-setup.ts`;
 }
 
 export default defineConfig({
@@ -57,7 +52,7 @@ export default defineConfig({
         // …and esbuild compiles only what Angular does not, so the app's files are compiled once.
         esbuild: {
           target: 'es2022',
-          exclude: [/[\\/]src[\\/](app|environments)[\\/]/, /test-setup\.ts$/],
+          exclude: [/[\\/]src[\\/]app[\\/]/, /test-setup\.ts$/],
         },
         resolve: { alias: aliases },
         test: {

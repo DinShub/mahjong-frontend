@@ -1,0 +1,153 @@
+import { expect, test } from '@playwright/test';
+
+import { expectAccessible, useSettings } from './support/app';
+
+/**
+ * The app shell (`TASKS.md` M0.17, M0.18, M0.19): every route, the not-found page, the settings
+ * upgrade, and the accessibility check on each screen.
+ */
+
+const PLACEHOLDERS = [
+  { path: '/drills', heading: 'Drills' },
+  { path: '/review/some-game', heading: 'Review' },
+  { path: '/games', heading: 'Games' },
+  { path: '/progress', heading: 'Progress' },
+  { path: '/privacy', heading: 'Privacy' },
+];
+
+test.describe('home', () => {
+  test('a first visit shows the hub, and every link leads somewhere that works', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Mahjong Trainer' })).toBeVisible();
+    await expect(page.getByTestId('play-game')).toBeVisible();
+    await expect(page.getByTestId('resume-game')).toHaveCount(0);
+    await expectAccessible(page);
+
+    for (const [testId, url] of [
+      ['to-drills', /\/drills$/],
+      ['to-games', /\/games$/],
+      ['to-progress', /\/progress$/],
+      ['to-settings', /\/settings$/],
+      ['privacy-link', /\/privacy$/],
+    ] as const) {
+      await page.goto('/');
+      await page.getByTestId(testId).click();
+      await expect(page).toHaveURL(url);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    }
+
+    await page.goto('/');
+    await page.getByTestId('play-game').click();
+    await expect(page).toHaveURL(/\/play$/);
+    await expect(page.getByTestId('game')).toBeVisible();
+
+    // Nothing on the happy path logs an error: no socket to fail, no server to refuse.
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('routes', () => {
+  for (const { path, heading } of PLACEHOLDERS) {
+    test(`${path} loads directly and says what is coming`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+      await expect(page.getByTestId('placeholder-milestone')).toContainText(/M\d/);
+      await expectAccessible(page);
+      await page.getByTestId('placeholder-home').click();
+      await expect(page).toHaveURL(/\/$/);
+    });
+  }
+
+  test('a mistyped URL shows not found with a link home, not a silent redirect (AC-N1)', async ({
+    page,
+  }) => {
+    await page.goto('/drils/efficiency');
+    await expect(page).toHaveURL(/\/drils\/efficiency$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
+    await expect(page.getByTestId('not-found-path')).toHaveText('/drils/efficiency');
+    await expectAccessible(page);
+
+    await page.getByTestId('not-found-home').click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByTestId('home')).toBeVisible();
+  });
+
+  test('the old multiplayer routes are gone, not quietly redirected', async ({ page }) => {
+    for (const path of ['/lobby', '/profile', '/game/abc', '/table/abc', '/replay/abc']) {
+      await page.goto(path);
+      await expect(page.getByTestId('not-found')).toBeVisible();
+    }
+  });
+});
+
+test.describe('settings from before the pivot', () => {
+  test('keep their stored values after the upgrade (AC-S3)', async ({ page }) => {
+    // Exactly what the multiplayer client stored: no schema version, and none of the new fields.
+    await useSettings(page, {
+      theme: 'dark',
+      tileSet: 'high-contrast',
+      suitColour: true,
+      discardMode: 'one-click',
+      tileNaming: 'japanese',
+      yakuNaming: 'kanji',
+      highlightDora: false,
+      autoSortHand: false,
+      reduceMotion: true,
+      locale: 'en',
+      sound: { sfx: 0.25 },
+    });
+    await page.goto('/settings');
+
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByTestId('theme-dark')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('tileset-high-contrast')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('discard-one-click')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('yaku-kanji')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('tilenaming-japanese')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('suit-colour')).toBeChecked();
+    await expect(page.getByTestId('highlight-dora')).not.toBeChecked();
+    await expect(page.getByTestId('auto-sort')).not.toBeChecked();
+    // The slider is in percent.
+    await expect(page.getByTestId('volume-sfx')).toHaveValue('25');
+    // …and the new ones are there, at their defaults.
+    await expect(page.getByTestId('fast-bots')).not.toBeChecked();
+    await expect(page.getByTestId('bot-level-normal')).toHaveAttribute('aria-checked', 'true');
+
+    const stored = await page.evaluate(
+      () => JSON.parse(localStorage.getItem('mj.settings.v1') ?? '{}') as Record<string, unknown>,
+    );
+    expect(stored['schemaVersion']).toBe(2);
+    expect(stored['theme']).toBe('dark');
+  });
+});
+
+test.describe('the accessibility check', () => {
+  test('fails on a planted violation (TEST-01)', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('home')).toBeVisible();
+    // An image with no text alternative and a button with no name: two serious failures.
+    await page.evaluate(() => {
+      const main = document.querySelector('main');
+      const img = document.createElement('img');
+      img.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+      const button = document.createElement('button');
+      main?.append(img, button);
+    });
+
+    let failed = false;
+    try {
+      await expectAccessible(page);
+    } catch (error) {
+      failed = true;
+      expect(String(error)).toMatch(/image-alt|button-name/);
+    }
+    expect(failed, 'the planted violations were not reported').toBe(true);
+  });
+});

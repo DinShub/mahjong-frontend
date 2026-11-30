@@ -69,14 +69,13 @@ const ORDINAL = ['', '1st', '2nd', '3rd', '4th'];
 
       @if (seed(); as value) {
         <p class="seed" data-testid="seed">
-          Wall seed <code>{{ value }}</code> — published now so the deal can be checked against the
-          hash from the start of the game.
+          Seed <code>{{ value }}</code> — the same seed deals the same walls.
         </p>
       }
 
       <div class="actions">
-        <button type="button" class="ghost" data-testid="game-end-lobby" (click)="leave.emit()">
-          Back to the lobby
+        <button type="button" class="ghost" data-testid="game-end-home" (click)="leave.emit()">
+          Back to home
         </button>
       </div>
     </div>

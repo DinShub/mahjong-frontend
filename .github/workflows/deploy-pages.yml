@@ -1,0 +1,103 @@
+name: Deploy to GitHub Pages
+
+# Publishes the trainer to https://mahjong.dinshub.com/ (SPEC.md §11, A13).
+#
+# Adopted from DinShub/megaten-companion/.github/workflows/deploy-pages.yml, which serves its own
+# subdomain the same way: base-href "/" because the custom domain serves from the root, index.html
+# copied to 404.html so a deep link (/play, /settings) loads the app instead of Pages' 404, an
+# empty .nojekyll, and a CNAME in the artifact so a deploy can never reset the domain.
+#
+# Two differences, both gates:
+#
+# - It deploys a push only once CI has passed on that commit: format, lint, typecheck, every unit
+#   test, the sample corpus, the e2e suite at three viewports, and the visual diffs. It listens for
+#   CI to finish rather than for the push itself, so a commit that fails any of them never ships.
+# - It replays the **full** Tenhou corpus (≥ 10,000 hands, zero divergence) before building, from
+#   the cache the nightly CI job keeps (SPEC.md §9: the full gate before every deploy to the shared
+#   link). It does not download the corpus itself; a cold cache fails the deploy, and running CI
+#   by hand (`gh workflow run ci.yml`) warms it.
+#
+# The repo settings it relies on (SPEC.md §11, user steps): Settings → Pages → Source = GitHub
+# Actions, custom domain mahjong.dinshub.com, Enforce HTTPS; and GoDaddy DNS CNAME mahjong →
+# dinshub.github.io.
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time, and never cancel one halfway.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # A push to main whose CI passed, or a manual run. Not the nightly or a manual CI run: those
+    # are about the corpus and the baselines, not about shipping.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The commit CI passed, not whatever main has moved on to since.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      # On a manual run CI has not vouched for this commit, so the unit suite (which includes the
+      # sample corpus) runs here. After a green CI run it already has.
+      - name: Unit tests
+        if: github.event_name == 'workflow_dispatch'
+        run: npm test
+
+      - name: Restore the corpus
+        uses: actions/cache/restore@v4
+        with:
+          path: test/corpus/cache
+          key: tenhou-corpus-deploy-${{ github.run_id }}
+          restore-keys: tenhou-corpus-
+
+      - name: Full conformance gate
+        run: npm run corpus:gate
+
+      - name: Build
+        run: npx ng build --configuration production --base-href /
+
+      - name: SPA deep-link fallback, no Jekyll, the custom domain
+        run: |
+          cp dist/frontend/browser/index.html dist/frontend/browser/404.html
+          touch dist/frontend/browser/.nojekyll
+          echo 'mahjong.dinshub.com' > dist/frontend/browser/CNAME
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/frontend/browser
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

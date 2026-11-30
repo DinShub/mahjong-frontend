@@ -76,8 +76,10 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
+      # The real app at three viewports — desktop, a Pixel 7 and a 360 px phone — with axe on
+      # every screen. No mock server: the game runs in the tab.
       - name: E2E
-        run: npx playwright test --project=chromium --project=mobile-chrome
+        run: npx playwright test --project=chromium --project=mobile-chrome --project=narrow-360
 
       # Screenshots are platform-specific; the baselines committed here are Linux ones, taken on
       # this image. A local run on macOS or Windows writes its own alongside them.

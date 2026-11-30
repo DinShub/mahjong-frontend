@@ -25,7 +25,7 @@ const pureImportGuard = {
       allowTypeImports: false,
     },
     {
-      group: ['@core', '@core/*', '@features', '@features/*', '@shared', '@shared/*', '@env'],
+      group: ['@core', '@core/*', '@features', '@features/*', '@shared', '@shared/*'],
       message: 'The pure code may not import from src/app.',
       allowTypeImports: false,
     },

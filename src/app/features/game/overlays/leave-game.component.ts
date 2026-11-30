@@ -11,16 +11,12 @@ import type { ElementRef } from '@angular/core';
 /**
  * Leaving a game in progress.
  *
- * There is a way out of every other screen and there was none out of this one, which leaves a
- * player who has to stop with no move except closing the tab — and closing the tab is the
- * *undiagnosable* version of the same thing, since the table then waits out the disconnect grace
- * wondering whether they are coming back.
+ * There is a way out of every other screen, and this one needs one too.
  *
- * It confirms first, because leaving is not undoable in the way the rest of the interface is:
- * mid-hand the seat goes to a bot and the game carries on without its player
- * (`docs/04-game-engine.md` §4, and `Table.leaveSeat` — *"after it starts, leaving is a disconnect,
- * not a exit"*). The confirmation says exactly that rather than "are you sure?", which asks a
- * question the player cannot answer without knowing what happens to their seat.
+ * **[S02]** With the table in the tab, leaving costs nothing: the game is saved after every action
+ * and *Play* resumes it exactly where it stopped. It still confirms first, because a stray `Leave`
+ * in the middle of a hand is a surprise even when it is harmless, and the confirmation says what
+ * happens rather than asking "are you sure?".
  */
 @Component({
   selector: 'mj-leave-game',
@@ -48,9 +44,9 @@ import type { ElementRef } from '@angular/core';
         <h2 id="mj-leave-title">Leave this game?</h2>
         <p>
           @if (seated()) {
-            A bot will play your seat and the game will finish without you. Your score still counts.
+            The game is saved. Play from the home screen picks it up exactly where you left it.
           } @else {
-            You are watching this table, so nothing at it changes.
+            Nothing in this game changes.
           }
         </p>
         <div class="row">
