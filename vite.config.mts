@@ -85,8 +85,11 @@ export default defineConfig({
            * slowest sit close enough to vitest's 5 s default to fail intermittently under coverage
            * on a slow machine. A timeout here means "the machine is slow", never "the test found
            * something", so it is set to fire only on a genuine hang.
+           *
+           * [S03] 60 s, from 30. On the GitHub runner under coverage one bot hanchan takes about
+           * 25 s, so the harness's whole-game tests sat a few seconds from the old limit.
            */
-          testTimeout: 30_000,
+          testTimeout: 60_000,
         },
       },
     ],
