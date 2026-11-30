@@ -140,10 +140,12 @@ import { WIND_KANJI, WIND_NAME } from '../state/seat-position';
       color: var(--mj-text-muted);
     }
 
+    /* Full-strength text on the pill: the muted ink on the raised surface is 3.9:1, under AA. */
     .tag {
       padding: 0 5px;
       border-radius: 4px;
       background: var(--mj-surface-raised);
+      color: var(--mj-text);
     }
 
     .tag.warn {

@@ -204,6 +204,9 @@ function excused(rule: string, target: string): boolean {
  * one line each, so the report says what to fix.
  */
 export async function expectAccessible(page: Page): Promise<void> {
+  // The hand-transition card dims the whole board for 400 ms. Checked under it, axe cannot measure
+  // contrast and reports nothing; it once hid a real 3.9:1 pair that way. Check the board itself.
+  await expect(page.locator('mj-hand-transition')).toHaveCount(0);
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();

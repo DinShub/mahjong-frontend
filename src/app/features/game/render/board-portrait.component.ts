@@ -231,9 +231,10 @@ interface OpponentCard {
       margin-inline-start: 2px;
     }
 
+    /* Full-strength ink: muted on the raised surface is 3.9:1, under AA at this size. */
     .badge.score {
       font-weight: 500;
-      color: var(--mj-text-muted);
+      color: var(--mj-text);
     }
 
     .middle {
