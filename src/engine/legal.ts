@@ -24,7 +24,6 @@ import type { Seat } from '@contracts/actions.js';
 import type { TileId, TileKind } from '@contracts/tiles.js';
 
 import { toCounts } from './parse/counts.js';
-import { decompose } from './parse/decompose.js';
 import { shanten } from './parse/shanten.js';
 import { isComplete, isTenpai, waits } from './parse/waits.js';
 import type { WinContext } from './score/context.js';
@@ -191,12 +190,10 @@ function canDeclareRiichiAtAll(state: GameState, seat: Seat): boolean {
 }
 
 /**
- * Ankan legality, including the strict riichi conditions.
+ * Ankan legality, including the riichi conditions.
  *
  * While in riichi the kan must be of the tile just drawn, and it must leave the wait untouched —
- * checked by comparing wait sets, not by the "same tile" shortcut. On top of that the kanned tile
- * must form a concealed triplet in **every** reading of every winning hand, so that the kan cannot
- * quietly repurpose a tile the hand was using as part of a run.
+ * checked by comparing wait sets, not by the "same tile" shortcut. That is all Tenhou checks.
  *
  * Only ever on a drawn tile's turn (RUL-01). After a chi or pon the caller discards without
  * drawing, and a kan there would buy a replacement draw and a kan-dora flip the caller never
@@ -233,24 +230,12 @@ function ankanAllowedInRiichi(state: GameState, seat: Seat, kind: TileKind): boo
   if (before.size !== after.size) return false;
   for (const tile of before) if (!after.has(tile)) return false;
 
-  // Every reading of every winning hand must use the kanned tile as a concealed triplet. The probe
-  // is the hand as it stood before this draw — 13 tiles, three of them the kind — so that adding a
-  // wait makes a 14-tile winning hand. It used to start from the 14 tiles held *with* the draw,
-  // which made every probe 15 tiles: `decompose` found no reading, and the check passed
-  // everything (RUL-03).
-  const probe = toCounts(hand.concealed);
-  probe[kind]!--;
-  for (const wait of after) {
-    probe[wait]!++;
-    const readings = decompose(probe, hand.melds);
-    probe[wait]!--;
-    for (const reading of readings) {
-      const usesAsTriplet = reading.blocks.some(
-        (block) => block.kind === kind && (block.type === 'koutsu' || block.type === 'kantsu'),
-      );
-      if (!usesAsTriplet) return false;
-    }
-  }
+  // No further check that the kanned tile is a triplet in every reading of every winning hand.
+  // There used to be one, written for `docs/01-ruleset.md` §5's "strict Tenhou" wording, and it was
+  // dead: its probe had 15 tiles and never decomposed (RUL-03). Made live in S03, it refused a kan
+  // Tenhou allowed — corpus game 2026113015gm-00a9-0000-f15f95d9, hand 2: riichi on
+  // 1112223356 7m 66s, kan the drawn 1m. The wait (3m/6s) is unchanged, but the 3m win also reads
+  // 123m×3. Tenhou checks the wait alone, and so does this.
   return true;
 }
 

@@ -493,17 +493,15 @@ describe('ankan during riichi', () => {
     expect(types(state, DEALER)).not.toContain('ankan');
   });
 
-  it('is refused when the wait survives but the triplet is not a triplet in every reading (RUL-03)', () => {
-    // 6668999m 111z 222z waits on 8m (666 999 + 8 tanki) and 7m (666 99 + 89 penchan, or 66 + 68
-    // kanchan + 999). Kanning the 6m leaves 8999m, which still waits on 7m and 8m, so the wait
-    // comparison alone lets it through. But the win on 7m reads 66m 678m 999m as well as 666m 789m
-    // 99m, and in the first the 6m is a pair and a run, not a triplet: the kan would rewrite the
-    // hand. `docs/01-ruleset.md` §5 forbids that. The guard for it used to be dead code: its probe
-    // was built from the 14-tile hand, so every winning hand it tried had 15 tiles, decomposed to
-    // nothing, and passed.
+  it('is allowed when the wait survives, even if some reading uses the tile in a run (RUL-03)', () => {
+    // Tenhou's own game, 2026113015gm-00a9-0000-f15f95d9 hand 2: riichi on 111m 222m 33m 567m 66s,
+    // waiting on 3m/6s, draws the fourth 1m and kans it. The wait is unchanged, but the 3m win also
+    // reads 123m 123m 123m, with the 1m in runs. `docs/01-ruleset.md` §5 used to say the kanned tile
+    // must be a triplet in every reading; that guard was dead code (RUL-03), and made live it
+    // refused this kan and the full corpus gate diverged. Tenhou checks the wait alone.
     const state = stackedGameFrom({
-      hands: ['6668999m111z222z'],
-      draws: '3z 4z 5z 6z 6m',
+      hands: ['11122233567m66s'],
+      draws: '3z 4z 5z 6z 1m',
     });
     applyAction(state, DEALER, { type: 'draw' });
     applyAction(state, DEALER, riichiDeclaration(state, DEALER));
@@ -511,8 +509,8 @@ describe('ankan during riichi', () => {
     for (let i = 0; i < 3; i++) playTurn(state);
 
     applyAction(state, DEALER, { type: 'draw' });
-    expect(tileIdToStr(state.hands[DEALER].drawn!)).toBe('6m');
-    expect(types(state, DEALER)).not.toContain('ankan');
+    expect(tileIdToStr(state.hands[DEALER].drawn!)).toBe('1m');
+    expect(types(state, DEALER)).toContain('ankan');
   });
 });
 
