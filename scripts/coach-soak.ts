@@ -26,7 +26,7 @@ if (!Number.isInteger(hands) || hands <= 0) {
 }
 
 const started = Date.now();
-const result = runAnalysis({ hands, seed });
+const result = await runAnalysis({ hands, seed });
 const seconds = (Date.now() - started) / 1000;
 
 console.log(JSON.stringify({ ...result, seconds }, null, 2));

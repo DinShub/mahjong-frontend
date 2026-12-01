@@ -18,8 +18,8 @@ describe('coach analysis run', () => {
 
   it.each(['coach-pr-a', 'coach-pr-b', 'coach-pr-c'])(
     'analyses every decision of 4 self-play hands (%s): nothing thrown, nothing disagreeing',
-    (seed) => {
-      const result = runAnalysis({ hands: 4, seed });
+    async (seed) => {
+      const result = await runAnalysis({ hands: 4, seed });
       runs.push(result);
       expect(result.failures).toEqual([]);
       expect(result.hands).toBe(4);

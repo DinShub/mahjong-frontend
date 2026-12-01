@@ -33,7 +33,7 @@ import {
   positionProblems,
   positionToView,
   restingSize,
-  selfPlay,
+  selfPlayAsync,
   summarizeTimings,
 } from '@coach/index.js';
 import type { Grade, TimingSummary, VerdictKind, WinSpec } from '@coach/index.js';
@@ -110,7 +110,7 @@ function winOf(
   };
 }
 
-export function runAnalysis(options: AnalysisRunOptions): AnalysisRunResult {
+export async function runAnalysis(options: AnalysisRunOptions): Promise<AnalysisRunResult> {
   const now = options.now ?? (() => performance.now());
   const maxFailures = options.maxFailures ?? 20;
   const result: AnalysisRunResult = {
@@ -133,7 +133,7 @@ export function runAnalysis(options: AnalysisRunOptions): AnalysisRunResult {
 
   for (let game = 0; result.hands < options.hands; game++) {
     const seed = `${options.seed}:${String(game)}`;
-    const played = selfPlay({
+    const played = await selfPlayAsync({
       seed,
       maxHands: options.hands - result.hands,
       onDecision: ({ state, seat, view, options: offered, chosen, handIndex, step }) => {

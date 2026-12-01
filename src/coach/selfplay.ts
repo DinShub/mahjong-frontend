@@ -87,8 +87,11 @@ const MAX_ACTIONS_PER_HAND = 1_000;
 
 export class SelfPlayError extends Error {}
 
-/** Play one seeded bot game (or its first `maxHands` hands). */
-export function selfPlay(options: SelfPlayOptions): SelfPlayResult {
+/**
+ * The game loop, one hand per step: it yields after each hand that does not end the run, so a
+ * caller can let its event loop turn between hands ({@link selfPlayAsync}).
+ */
+function* playHands(options: SelfPlayOptions, result: SelfPlayResult): Generator<void, void, void> {
   const level = options.level ?? 'normal';
   const profile = profileForLevel(level);
   const registry = createDefaultRegistry();
@@ -108,7 +111,6 @@ export function selfPlay(options: SelfPlayOptions): SelfPlayResult {
   });
   startHand(state);
 
-  const result: SelfPlayResult = { hands: 0, decisions: 0, actions: 0, gameOver: false };
   let step = 0;
   let seq = 0;
   let promptCounter = 0;
@@ -125,9 +127,10 @@ export function selfPlay(options: SelfPlayOptions): SelfPlayResult {
       result.hands++;
       if (state.gameOver) {
         result.gameOver = true;
-        return result;
+        return;
       }
-      if (options.maxHands !== undefined && result.hands >= options.maxHands) return result;
+      if (options.maxHands !== undefined && result.hands >= options.maxHands) return;
+      yield;
       startHand(state);
       step = 0;
       continue;
@@ -183,4 +186,40 @@ export function selfPlay(options: SelfPlayOptions): SelfPlayResult {
       apply(seat, resolved);
     }
   }
+}
+
+function emptyResult(): SelfPlayResult {
+  return { hands: 0, decisions: 0, actions: 0, gameOver: false };
+}
+
+/** Play one seeded bot game (or its first `maxHands` hands), start to finish, synchronously. */
+export function selfPlay(options: SelfPlayOptions): SelfPlayResult {
+  const result = emptyResult();
+  const hands = playHands(options, result);
+  while (!hands.next().done) {
+    // Every hand in one go.
+  }
+  return result;
+}
+
+/**
+ * {@link selfPlay}, letting the event loop turn between hands.
+ *
+ * A worker that must stay answerable while it plays (M3.1's generator), and a vitest worker, which
+ * has to answer its runner's RPC, cannot go a whole game without a macrotask: on a slow CI runner
+ * under coverage a few hands take long enough that vitest reports "Timeout calling onTaskUpdate"
+ * (the bot harness met the same thing in S03). One `setTimeout(0)` per hand costs about a millisecond.
+ */
+export async function selfPlayAsync(options: SelfPlayOptions): Promise<SelfPlayResult> {
+  const result = emptyResult();
+  const hands = playHands(options, result);
+  while (!hands.next().done) await yieldToEventLoop();
+  return result;
+}
+
+/** Let timers and messages run before carrying on. */
+export function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
 }

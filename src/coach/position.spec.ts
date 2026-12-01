@@ -3,7 +3,7 @@
  * thousand views taken from real self-play decisions (`TASKS.md` M2.1, `SPEC.md` §5.4).
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { DiscardWire, MeldWire } from '@contracts/actions.js';
 import type { PlayerView } from '@contracts/views.js';
@@ -19,7 +19,7 @@ import {
 } from './notation.js';
 import { positionFromView, positionProblems, positionToText, positionToView } from './position.js';
 import type { WinSpec } from './position.js';
-import { selfPlay } from './selfplay.js';
+import { selfPlayAsync } from './selfplay.js';
 import { position } from './testkit.js';
 
 describe('notation', () => {
@@ -177,18 +177,21 @@ function carried(view: PlayerView): unknown {
 }
 
 describe('Position ↔ PlayerView over self-play', () => {
-  // Every 5th decision of five tonpuusen games, until a thousand views: own turns, call windows,
-  // riichi, kans and late-wall positions all turn up.
+  // Every other decision of a few tonpuusen games, until a thousand views: own turns, call windows,
+  // riichi, kans and late-wall positions all turn up. Collected once, yielding between hands so a
+  // slow CI runner's vitest worker can still answer its RPC.
   const views: PlayerView[] = [];
-  for (let game = 0; views.length < 1_000; game++) {
-    let n = 0;
-    selfPlay({
-      seed: `position-roundtrip-${String(game)}`,
-      onDecision: ({ view }) => {
-        if (n++ % 5 === 0 && views.length < 1_000) views.push(structuredClone(view));
-      },
-    });
-  }
+  beforeAll(async () => {
+    for (let game = 0; views.length < 1_000; game++) {
+      let n = 0;
+      await selfPlayAsync({
+        seed: `position-roundtrip-${String(game)}`,
+        onDecision: ({ view }) => {
+          if (n++ % 2 === 0 && views.length < 1_000) views.push(structuredClone(view));
+        },
+      });
+    }
+  }, 300_000);
 
   it('collected a thousand views with calls, riichi and chankan-free call windows among them', () => {
     expect(views).toHaveLength(1_000);

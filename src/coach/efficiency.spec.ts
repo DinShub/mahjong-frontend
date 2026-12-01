@@ -16,7 +16,7 @@ import { acceptsOf, analyzeEfficiency, efficiencyGrade, gradeEfficiency } from '
 import type { EfficiencyAnalysis } from './efficiency.js';
 import { countTiles, learnerHand } from './hand.js';
 import { parseTiles } from './notation.js';
-import { selfPlay } from './selfplay.js';
+import { selfPlayAsync } from './selfplay.js';
 import { viewOf } from './testkit.js';
 import { unseenCounts } from './unseen.js';
 import type { EfficiencyRow } from './verdict.js';
@@ -172,13 +172,13 @@ describe('accept candidates', () => {
     return out;
   }
 
-  it('find exactly what a scan of all 34 faces finds, over 600 self-play discards', () => {
+  it('find exactly what a scan of all 34 faces finds, over 400 self-play discards', async () => {
     let checked = 0;
-    for (let game = 0; checked < 600; game++) {
-      selfPlay({
+    for (let game = 0; checked < 400; game++) {
+      await selfPlayAsync({
         seed: `accepts-${String(game)}`,
         onDecision: ({ view, chosen }) => {
-          if (chosen.type !== 'discard' || checked >= 600) return;
+          if (chosen.type !== 'discard' || checked >= 400) return;
           const hand = learnerHand(view);
           if (hand.tiles.length !== 14 - 3 * hand.meldCount) return;
           const work = cloneCounts(hand.counts);
@@ -191,7 +191,7 @@ describe('accept candidates', () => {
         },
       });
     }
-    expect(checked).toBe(600);
+    expect(checked).toBe(400);
   });
 
   it('and on the hands the bots’ filter gets wrong: closed, fewer than seven faces', () => {

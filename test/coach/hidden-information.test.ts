@@ -11,7 +11,7 @@
  * what is really left in the wall gives different answers on the same permutations.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import { SEATS } from '@contracts/actions.js';
 import type { Action, PlayerInfo, Seat } from '@contracts/actions.js';
@@ -37,7 +37,8 @@ import {
   analyzeWaits,
   defenseThreats,
   restingSize,
-  selfPlay,
+  selfPlayAsync,
+  yieldToEventLoop,
 } from '@coach/index.js';
 
 const INDICATOR_BASE = DEAD_WALL_START + MAX_RINSHAN_DRAWS;
@@ -114,12 +115,11 @@ function everyVerdict(view: PlayerView, options: readonly Action[], chosen: Acti
 }
 
 /** 40 decisions from 8 games, spread across each game: own turns, call windows, riichi. */
-function collect(): Sample[] {
-  const samples: Sample[] = [];
+async function collect(samples: Sample[]): Promise<void> {
   for (let game = 0; samples.length < 40; game++) {
     let n = 0;
     const players: PlayerInfo[] = [];
-    selfPlay({
+    await selfPlayAsync({
       seed: `hidden-${String(game)}`,
       onDecision: ({ state, seat, view, chosen }) => {
         if (players.length === 0) players.push(...view.players.map((p) => p.player));
@@ -128,11 +128,11 @@ function collect(): Sample[] {
       },
     });
   }
-  return samples;
 }
 
 describe('hidden-information invariance (A15, AC-G6)', () => {
-  const samples = collect();
+  const samples: Sample[] = [];
+  beforeAll(() => collect(samples), 300_000);
   const PERMUTATIONS = 5;
 
   it('covers own-turn discards, call windows and riichi on the table', () => {
@@ -146,34 +146,38 @@ describe('hidden-information invariance (A15, AC-G6)', () => {
   let permutations = 0;
   let handsChanged = 0;
 
-  it.each([0, 1, 2, 3])('gives identical views, options and verdicts (group %i of 4)', (group) => {
-    for (const [index, sample] of samples.entries()) {
-      if (index % 4 !== group) continue;
-      const base = viewAndOptions(sample, sample.state);
-      const expected = everyVerdict(base.view, base.options, sample.chosen);
-      for (let p = 0; p < PERMUTATIONS; p++) {
-        const permuted = permuteHidden(
-          sample.state,
-          sample.seat,
-          `hidden:${String(index)}:${String(p)}`,
-        );
-        const opponents = SEATS.filter((seat) => seat !== sample.seat);
-        if (
-          opponents.some(
-            (seat) =>
-              permuted.hands[seat].concealed.join() !== sample.state.hands[seat].concealed.join(),
-          )
-        ) {
-          handsChanged++;
+  it.each([0, 1, 2, 3])(
+    'gives identical views, options and verdicts (group %i of 4)',
+    async (group) => {
+      await yieldToEventLoop();
+      for (const [index, sample] of samples.entries()) {
+        if (index % 4 !== group) continue;
+        const base = viewAndOptions(sample, sample.state);
+        const expected = everyVerdict(base.view, base.options, sample.chosen);
+        for (let p = 0; p < PERMUTATIONS; p++) {
+          const permuted = permuteHidden(
+            sample.state,
+            sample.seat,
+            `hidden:${String(index)}:${String(p)}`,
+          );
+          const opponents = SEATS.filter((seat) => seat !== sample.seat);
+          if (
+            opponents.some(
+              (seat) =>
+                permuted.hands[seat].concealed.join() !== sample.state.hands[seat].concealed.join(),
+            )
+          ) {
+            handsChanged++;
+          }
+          const changed = viewAndOptions(sample, permuted);
+          expect(changed.view).toEqual(base.view);
+          expect(changed.options).toEqual(base.options);
+          expect(everyVerdict(changed.view, changed.options, sample.chosen)).toEqual(expected);
+          permutations++;
         }
-        const changed = viewAndOptions(sample, permuted);
-        expect(changed.view).toEqual(base.view);
-        expect(changed.options).toEqual(base.options);
-        expect(everyVerdict(changed.view, changed.options, sample.chosen)).toEqual(expected);
-        permutations++;
       }
-    }
-  });
+    },
+  );
 
   it('ran 200 permutations, every one of which moved the opponents’ hands', () => {
     expect(permutations).toBe(200);

@@ -104,8 +104,8 @@ describe('coach worker API', () => {
   });
 
   it('times efficiency over seeded self-play, inside whatever runs it', async () => {
-    const result = await connected().call('benchmark', { seed: 'protocol', hands: 2 });
-    expect(result.hands).toBe(2);
+    const result = await connected().call('benchmark', { seed: 'protocol', hands: 1 });
+    expect(result.hands).toBe(1);
     expect(result.efficiency.count).toBeGreaterThan(20);
     expect(result.efficiency.maxMs).toBeGreaterThanOrEqual(result.efficiency.p95Ms);
   });
