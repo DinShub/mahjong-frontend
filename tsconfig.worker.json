@@ -1,0 +1,15 @@
+/*
+ * The coach worker (`src/workers/`). It is the pure code plus the worker's own globals
+ * (`postMessage`, `addEventListener`, `performance`): the WebWorker lib, and still no DOM.
+ * Angular's builder bundles the worker with this config (`webWorkerTsConfig` in angular.json).
+ */
+{
+  "extends": "./tsconfig.pure.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/worker",
+    "lib": ["ES2023", "WebWorker"],
+    "types": []
+  },
+  "include": ["types/pure-globals.d.ts", "src/workers/**/*.ts"],
+  "exclude": ["src/**/*.spec.ts"]
+}

@@ -141,6 +141,14 @@ export default defineConfig({
           functions: 95,
           lines: 95,
         },
+        // [S04] The coach grades the learner; a verdict that is silently wrong is the failure that
+        // matters. Set just under where M2 left it (96.6 / 86.2 / 92.7).
+        'src/coach/**': {
+          statements: 95,
+          branches: 85,
+          functions: 90,
+          lines: 95,
+        },
         'src/app/features/game/state/**': {
           statements: 90,
           branches: 85,

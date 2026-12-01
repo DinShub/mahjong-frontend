@@ -109,6 +109,13 @@ export default tseslint.config(
     },
   },
   {
+    // The coach worker hosts the pure code and nothing else: no Angular, no app (`SPEC.md` §5.1).
+    files: ['src/workers/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', pureImportGuard],
+    },
+  },
+  {
     // Command-line tools: their output is the point.
     files: ['scripts/**/*.ts'],
     rules: {

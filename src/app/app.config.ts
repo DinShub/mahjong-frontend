@@ -2,6 +2,7 @@ import { inject, provideAppInitializer, provideZoneChangeDetection } from '@angu
 import type { ApplicationConfig } from '@angular/core';
 import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
 
+import { CoachService, exposeCoachForTests } from '@core/coach/coach.service';
 import { SettingsService } from '@core/settings/settings.service';
 
 import { TileSpriteService } from '@shared/tiles/tile-sprite.service';
@@ -28,6 +29,10 @@ export const appConfig: ApplicationConfig = {
       // request, and the home screen is a head start. Not awaited — a board that renders before its
       // art is a board with tiles a moment later, and blocking the app on an image is worse.
       inject(TileSpriteService).install();
+      // The e2e suite's way to the coach worker, in development builds only. It starts nothing:
+      // the worker is created on the first call. `ngDevMode` rather than `isDevMode()`: an optimised
+      // build defines it as `false`, so the hook is dropped from the bundle, not just switched off.
+      if (typeof ngDevMode === 'undefined' || ngDevMode) exposeCoachForTests(inject(CoachService));
     }),
   ],
 };

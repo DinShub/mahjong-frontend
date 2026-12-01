@@ -11,6 +11,10 @@ name: Soak
 # would take the best part of an hour; split, each shard takes a few minutes. The seeds change
 # every run (`nightly-<run id>-<shard>`) so each night plays new games — every one of which can
 # still be replayed from its seed.
+#
+# A second job, `coach` (M2.12), sends every decision of 1 000 fresh self-play hands through the
+# coach's analyzers and checks them against the engine. It always plays 1 000 hands: the `games`
+# input sizes the bot shards only.
 
 on:
   schedule:
@@ -65,3 +69,23 @@ jobs:
           --seed nightly-${{ github.run_id }}-${{ matrix.shard }}
           --levels ${{ matrix.levels }}
           --quiet
+
+  # M2.12: every decision of 1 000 fresh self-play hands through every coach analyzer, checked
+  # against the engine's own waits and scores. A throw or a disagreement fails the job and prints
+  # the seed, hand and step that reproduce it. About two minutes locally.
+  coach:
+    name: coach analysis (1 000 hands)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Coach analysis run
+        run: npm run coach:soak -- --hands 1000 --seed nightly-${{ github.run_id }}

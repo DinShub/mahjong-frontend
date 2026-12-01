@@ -1,0 +1,186 @@
+/**
+ * Synchronous bot self-play, for the coach.
+ *
+ * Spec: `SPEC.md` §5.3 and §7.2. The coach needs games to analyse that nobody has to wait for: the
+ * 1,000-hand analysis run and the hidden-information test (M2.11, M2.12), the worker's timing
+ * check, and next sprint the drill generator (M3.1), which samples positions from exactly this.
+ *
+ * It is the bot harness (`test/bots/harness.ts`) with the waiting taken out: `baseline_v1` decides
+ * synchronously, so every seat owing a decision is asked against the same state, and the answers
+ * are applied in seat order, dropping any an earlier one made stale — the same resolution a call
+ * window gets at the table. There is no pacing and no deadline (§5.3): how fast the machine is
+ * cannot change a game.
+ *
+ * Bot randomness is keyed to the position, as `LocalTable` keys it: each seat's stream restarts at
+ * every decision from `seed:bot:seat:hand:step`. A decision therefore depends only on the seed and
+ * where it falls, which is what lets a problem ID rebuild its position (AC-D3).
+ */
+
+import { SEATS, STANDARD_RULES } from '@contracts/actions.js';
+import type { Action, BotLevel, GameLength, PlayerInfo, Seat } from '@contracts/actions.js';
+import type { PlayerView, Prompt } from '@contracts/views.js';
+
+import {
+  applyAction,
+  buildPlayerView,
+  createGameState,
+  legalActions,
+  promptOptions,
+  prng,
+  resolveEngineAction,
+  startHand,
+} from '@engine/index.js';
+import type { EngineAction, GameState, Xoshiro256ss } from '@engine/index.js';
+import { botPlayerInfoFor, createDefaultRegistry, profileForLevel } from '@bots/index.js';
+import type { BotPolicy, RandomSource } from '@bots/index.js';
+
+/** A bot's decision stream, restarted from a key before every decision. */
+class KeyedStream implements RandomSource {
+  private stream: Xoshiro256ss;
+
+  constructor(private readonly base: string) {
+    this.stream = prng(base);
+  }
+
+  rekey(key: string): void {
+    this.stream = prng(`${this.base}:${key}`);
+  }
+
+  nextBelow(bound: number): number {
+    return this.stream.nextBelow(bound);
+  }
+}
+
+export interface SelfPlayDecision {
+  /** The live state, before any answer to this round of prompts is applied. Read it now. */
+  state: GameState;
+  seat: Seat;
+  /** What the seat saw, prompt included. */
+  view: PlayerView;
+  options: readonly Action[];
+  chosen: Action;
+  /** Hands dealt before this one. */
+  handIndex: number;
+  /** Actions applied in this hand before this decision. */
+  step: number;
+}
+
+export interface SelfPlayOptions {
+  seed: string;
+  level?: BotLevel;
+  length?: GameLength;
+  /** Stop after this many hands, mid-game if need be. Default: play the game out. */
+  maxHands?: number;
+  onDecision?: (decision: SelfPlayDecision) => void;
+  /** Called at every hand's end with the state, while it still holds the outcome. */
+  onHandEnd?: (state: GameState) => void;
+}
+
+export interface SelfPlayResult {
+  hands: number;
+  decisions: number;
+  actions: number;
+  gameOver: boolean;
+}
+
+const MAX_ACTIONS_PER_HAND = 1_000;
+
+export class SelfPlayError extends Error {}
+
+/** Play one seeded bot game (or its first `maxHands` hands). */
+export function selfPlay(options: SelfPlayOptions): SelfPlayResult {
+  const level = options.level ?? 'normal';
+  const profile = profileForLevel(level);
+  const registry = createDefaultRegistry();
+  const players: PlayerInfo[] = SEATS.map((seat) => botPlayerInfoFor(profile, seat));
+  const streams = SEATS.map((seat) => new KeyedStream(`${options.seed}:bot:${String(seat)}`));
+  const policies: BotPolicy[] = SEATS.map((seat) =>
+    registry.create(profile.policy, {
+      level: profile.level,
+      params: profile.params,
+      rng: streams[seat]!,
+    }),
+  );
+
+  const state = createGameState(options.seed, {
+    ...STANDARD_RULES,
+    length: options.length ?? 'tonpuusen',
+  });
+  startHand(state);
+
+  const result: SelfPlayResult = { hands: 0, decisions: 0, actions: 0, gameOver: false };
+  let step = 0;
+  let seq = 0;
+  let promptCounter = 0;
+
+  const apply = (seat: Seat, action: EngineAction): void => {
+    seq += applyAction(state, seat, action).length;
+    result.actions++;
+    step++;
+  };
+
+  for (;;) {
+    if (state.phase === 'hand-end' || state.phase === 'game-end') {
+      options.onHandEnd?.(state);
+      result.hands++;
+      if (state.gameOver) {
+        result.gameOver = true;
+        return result;
+      }
+      if (options.maxHands !== undefined && result.hands >= options.maxHands) return result;
+      startHand(state);
+      step = 0;
+      continue;
+    }
+    if (step >= MAX_ACTIONS_PER_HAND) {
+      throw new SelfPlayError(
+        `Hand ${String(state.handIndex)} ran past ${String(MAX_ACTIONS_PER_HAND)} actions`,
+      );
+    }
+    if (state.phase === 'awaiting-draw') {
+      apply(state.turn, { type: 'draw' });
+      continue;
+    }
+
+    const seats = SEATS.filter((seat) => legalActions(state, seat).length > 0);
+    if (seats.length === 0) throw new SelfPlayError(`Nobody can act in phase ${state.phase}`);
+
+    const answers = new Map<Seat, Action>();
+    for (const seat of seats) {
+      const options_ = promptOptions(legalActions(state, seat));
+      const prompt: Prompt = {
+        promptId: `${String(state.handIndex)}:${String(promptCounter++)}:${String(seat)}`,
+        seat,
+        options: options_,
+        deadline: 0,
+        bankRemaining: 0,
+      };
+      const view = buildPlayerView(state, seat, { tableId: 'selfplay', seq, players, prompt });
+      streams[seat]!.rekey(`${String(state.handIndex)}:${String(step)}`);
+      const decided = policies[seat]!.decide({ view, options: options_, deadlineMs: Infinity });
+      if (decided instanceof Promise)
+        throw new SelfPlayError('Self-play needs a synchronous policy');
+      answers.set(seat, decided);
+      result.decisions++;
+      options.onDecision?.({
+        state,
+        seat,
+        view,
+        options: options_,
+        chosen: decided,
+        handIndex: state.handIndex,
+        step,
+      });
+    }
+
+    for (const seat of seats) {
+      // An earlier seat's answer may have closed the window (a ron, a pon); then this one is stale.
+      const legal = legalActions(state, seat);
+      if (legal.length === 0) continue;
+      const resolved = resolveEngineAction(state, seat, answers.get(seat)!, legal);
+      if (resolved === null)
+        throw new SelfPlayError(`Seat ${String(seat)} chose something not offered`);
+      apply(seat, resolved);
+    }
+  }
+}
