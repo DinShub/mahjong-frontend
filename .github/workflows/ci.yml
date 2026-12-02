@@ -70,8 +70,18 @@ jobs:
       - name: Tile sprite drift
         run: npm run check:tiles
 
+      # The self-hosted font subsets (SPEC.md A23) must hold every character the app draws: the
+      # winds, 局 and every kanji in yaku-names.ts. Checked from the committed manifest, offline.
+      - name: Font subset drift
+        run: npm run check:font
+
       - name: Build
         run: npm run build
+
+      # /dev/mochi is a development-only showcase (app.routes.ts, under ngDevMode). Hold that the
+      # production build really drops it and everything it imports.
+      - name: No development-only code in the build
+        run: '! grep -rl "mj-mochi-showcase" dist/'
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
@@ -145,9 +155,10 @@ jobs:
   #
   # Run with:  gh workflow run ci.yml -f update_snapshots=true
   #
-  # No webfont is shipped (see ASSETS.md), so every screenshot is drawn in the platform's own
-  # fonts and a baseline rendered on Windows or macOS will never match this image. The images this
-  # job uploads are the runner's own output; download them, **look at each one**, and commit them.
+  # Each platform rasterises text and shadows its own way — the interface font is self-hosted
+  # (ASSETS.md), but anything outside its subset uses the image's own fonts — so a baseline rendered
+  # on Windows or macOS will never match this image. The images this job uploads are the runner's
+  # own output; download them, **look at each one**, and commit them.
   #
   # It uploads rather than pushes on purpose. A job that committed its own baselines would make
   # every visual regression self-certifying — the failure mode this suite exists to catch.

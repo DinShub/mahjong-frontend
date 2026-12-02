@@ -13,9 +13,10 @@ import { TileComponent } from '@shared/tiles/tile.component';
  * is public information and an indicator strip that grows would hide it behind a layout change.
  * Ura indicators appear in the same strip after a riichi win, below the ones they belong to.
  *
- * `docs/08-graphics-ux.md` §5 says bottom right; it is rendered inside the centre panel instead.
+ * `docs/08-graphics-ux.md` §5 says bottom right; it is rendered inside the centre dial instead.
  * The corner put the one tile that changes what every hand at the table is worth as far from the
- * board as it is possible to put it.
+ * board as it is possible to put it. **[D.5]** Tiny tiles in the dial, with the dora they point to
+ * named in words underneath (`centre-panel.component.ts`).
  */
 @Component({
   selector: 'mj-dora-strip',
@@ -27,7 +28,7 @@ import { TileComponent } from '@shared/tiles/tile.component';
       @for (slot of slots(); track $index) {
         <mj-tile
           [tile]="slot"
-          size="pond"
+          size="tiny"
           [testId]="'dora-' + $index"
           [ariaLabel]="slot === null ? 'unrevealed dora indicator' : null"
           mjAnimateIn="dora"
@@ -38,7 +39,7 @@ import { TileComponent } from '@shared/tiles/tile.component';
     @if (ura().length > 0) {
       <div class="row ura" role="group" aria-label="ura dora indicators" data-testid="ura-row">
         @for (slot of ura(); track $index) {
-          <mj-tile [tile]="slot" size="pond" [testId]="'ura-' + $index" />
+          <mj-tile [tile]="slot" size="tiny" [testId]="'ura-' + $index" />
         }
       </div>
     }
@@ -51,9 +52,11 @@ import { TileComponent } from '@shared/tiles/tile.component';
       justify-items: center;
     }
 
+    /* Tiny tiles in the dial: room for the side under each one. */
     .row {
       display: flex;
-      gap: 2px;
+      gap: 3px;
+      padding-block-end: 3px;
     }
 
     .ura {

@@ -16,8 +16,8 @@ export type TileSize = 'hand' | 'meld' | 'pond' | 'opponent' | 'tiny';
 /**
  * One tile.
  *
- * The *body* — the ivory slab, its edge, its shadow — is CSS, and the *face* is an SVG `<use>`, so
- * the two theme independently and a face-down tile is this same component with no face at all
+ * The *body* — the ivory slab, its side, its shadow — is CSS, and the *face* is an SVG `<use>`, so
+ * the two are styled independently and a face-down tile is this same component with no face at all
  * (`docs/08-graphics-ux.md` §3). That split is also what makes the whole render layer swappable:
  * positions are computed as plain data by the parents, and this leaf is the only thing that knows
  * what a tile looks like.
@@ -44,6 +44,8 @@ export type TileSize = 'hand' | 'meld' | 'pond' | 'opponent' | 'tiny';
     '[class.selected]': 'selected()',
     '[class.disabled]': 'disabled()',
     '[class.dimmed]': 'dimmed()',
+    '[class.flagged]': 'flagged()',
+    '[class.better]': 'better()',
     '[class.interactive]': 'interactive()',
     '[attr.data-suit]': 'suit()',
     '[attr.data-size]': 'size()',
@@ -71,23 +73,28 @@ export type TileSize = 'hand' | 'meld' | 'pond' | 'opponent' | 'tiny';
     }
   `,
   styles: `
+    /*
+      The Mochi body (D.4, docs/08 §3): radius 28% of the width, an ivory slab a touch dimmer than
+      white, on a dusty-pink side 12% of the width deep, with a soft drop under it. It stays light
+      on purpose: both face sets draw dark ink on a transparent ground.
+
+      The side and the drop are two shadows rather than a border, so the box the layout sees is the
+      face alone and every row of tiles keeps its old spacing.
+    */
     :host {
+      --tile-side-colour: var(--mj-tile-side);
+      --tile-depth: calc(var(--tile-w) * 0.12);
+      --tile-ring: 0 0 0 0 transparent;
       display: block;
       position: relative;
       width: var(--tile-w);
       height: var(--tile-h);
-      border-radius: calc(var(--tile-w) * 0.11);
-      background: linear-gradient(
-        170deg,
-        var(--mj-tile-body-hi) 0%,
-        var(--mj-tile-body) 42%,
-        var(--mj-tile-body-lo) 100%
-      );
-      border: 1px solid var(--mj-tile-edge);
+      border-radius: calc(var(--tile-w) * 0.28);
+      background: var(--mj-tile-body);
       box-shadow:
-        0 1px 0 var(--mj-tile-body-hi) inset,
-        0 calc(var(--tile-w) * 0.06) 0 var(--mj-tile-side),
-        0 calc(var(--tile-w) * 0.09) calc(var(--tile-w) * 0.1) rgb(0 0 0 / 35%);
+        var(--tile-ring),
+        0 var(--tile-depth) 0 var(--tile-side-colour),
+        0 calc(var(--tile-w) * 0.16) calc(var(--tile-w) * 0.14) var(--drop);
       color: var(--mj-tile-ink);
       flex: none;
       user-select: none;
@@ -115,26 +122,19 @@ export type TileSize = 'hand' | 'meld' | 'pond' | 'opponent' | 'tiny';
       --tile-h: 28px;
     }
 
+    /* The face is 80% of the slab, so the rounder corners never clip the art. */
     .face {
       position: absolute;
-      inset: 6%;
-      width: 88%;
-      height: 88%;
+      inset: 10%;
+      width: 80%;
+      height: 80%;
       overflow: visible;
     }
 
-    /* Set only where the art is a complete tile — the vendored back, and nothing else. It takes
-       the whole element and the CSS slab gets out of the way, since otherwise the drawn edge sits
-       inside a second, painted one. A *face* is the design alone and keeps its slab. */
+    /* Only for art that is a complete tile, which no set draws any more (D.4): kept so a future set
+       with whole-tile art does not paint a second slab around its own. */
     :host(.whole-tile) {
       background: none;
-      border-color: transparent;
-      /* The art draws the slab but not the table under it. Keep the thickness and the cast
-         shadow — otherwise a face-down tile is a flat sticker next to face-up ones — and drop only
-         the inset highlight, which would sit on top of a lit edge the art has already drawn. */
-      box-shadow:
-        0 calc(var(--tile-w) * 0.06) 0 var(--mj-tile-side),
-        0 calc(var(--tile-w) * 0.09) calc(var(--tile-w) * 0.1) rgb(0 0 0 / 35%);
     }
 
     :host(.whole-tile) .face {
@@ -143,29 +143,25 @@ export type TileSize = 'hand' | 'meld' | 'pond' | 'opponent' | 'tiny';
       height: 100%;
     }
 
-    /* …including for a face-down tile, whose back is part of the same sheet. */
-    :host(.whole-tile.back) {
-      background: none;
-      border-color: transparent;
-    }
-
-    :host(.whole-tile.back)::after {
-      content: none;
-    }
-
-    /* Face-down: no face, a distinct body, and a visible weave so it is not "a tile that failed". */
+    /*
+      Face-down: the CSS lilac back (D.4) — a lilac gradient on a pale edge, and one soft round dot,
+      so it reads as a tile turned over and not as "a tile that failed to draw".
+    */
     :host(.back) {
-      background: linear-gradient(165deg, var(--mj-tile-back-hi), var(--mj-tile-back));
-      border-color: var(--mj-tile-back-edge);
+      --tile-side-colour: var(--mj-tile-back-edge);
+      background: linear-gradient(170deg, var(--mj-tile-back), var(--mj-tile-back-2));
     }
 
     :host(.back)::after {
       content: '';
       position: absolute;
-      inset: 14%;
-      border-radius: calc(var(--tile-w) * 0.06);
-      border: 1px solid var(--mj-tile-back-edge);
-      opacity: 0.7;
+      inset-inline-start: 30%;
+      inset-block-start: 50%;
+      width: 40%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: var(--back-dot);
+      translate: 0 -50%;
     }
 
     /* Suit tinting is opt-in (docs/08 §3) and never the only cue — the face already differs. */
@@ -179,21 +175,50 @@ export type TileSize = 'hand' | 'meld' | 'pond' | 'opponent' | 'tiny';
       color: var(--mj-ink-sou);
     }
 
+    /*
+      Mochi's spring (D.7, D.11; docs/08 §4): hover or focus lifts 8 units and grows to 104%, a press
+      squashes to 93%, 160 ms on cubic-bezier(.3,1.6,.5,1). Transitions, so the click lands at once
+      and a second press simply retargets; under reduced motion styles.scss turns them off and the
+      tile just moves.
+    */
     :host(.interactive) {
       cursor: pointer;
-      transition: transform 90ms ease-out;
+      transition: transform 160ms var(--spring);
     }
 
     :host(.interactive:hover),
     :host(.interactive:focus-visible) {
-      transform: translateY(calc(var(--tile-h) * -0.09));
+      transform: translateY(-8px) scale(1.04);
     }
 
-    :host(.selected) {
-      transform: translateY(calc(var(--tile-h) * -0.18));
-      box-shadow:
-        0 0 0 2px var(--mj-accent),
-        0 calc(var(--tile-w) * 0.12) calc(var(--tile-w) * 0.14) rgb(0 0 0 / 45%);
+    :host(.interactive:active) {
+      transform: translateY(-2px) scale(0.93);
+    }
+
+    /* Chosen and waiting for the confirming click: higher than a hover, and ringed in butter. */
+    :host(.selected),
+    :host(.selected:hover) {
+      --tile-ring: 0 0 0 3px var(--butter);
+      transform: translateY(-14px) scale(1.04);
+    }
+
+    /* The coach's marks (docs/08 §5, D.7): a berry ring on a discard it flagged, a jade ring and a
+       jade side on the better cut. Each is a ring, never only a tint. */
+    :host(.flagged) {
+      --tile-ring: 0 0 0 3px var(--berry);
+    }
+
+    :host(.better) {
+      --tile-ring: 0 0 0 3px var(--jade);
+      --tile-side-colour: var(--better-side);
+    }
+
+    /* A chosen tile keeps the selection's ring whatever else marks it: the confirming click is the
+       next thing the player does, and the ring is what says which tile it will throw. The better
+       cut keeps its jade side, so both still show. */
+    :host(.selected.better),
+    :host(.selected.flagged) {
+      --tile-ring: 0 0 0 3px var(--butter);
     }
 
     :host(.disabled) {
@@ -205,30 +230,28 @@ export type TileSize = 'hand' | 'meld' | 'pond' | 'opponent' | 'tiny';
       opacity: 0.55;
     }
 
-    /* Dora: a corner wedge as well as the tint, because colour is never the only carrier. */
+    /* Dora: a butter dot on the corner, outlined in ink, so it is a shape and not only a colour. */
     .marker {
       position: absolute;
-      inset-block-start: 0;
-      inset-inline-end: 0;
+      inset-block-start: -7%;
+      inset-inline-end: -10%;
       width: 34%;
-      height: 34%;
-      background: var(--mj-accent);
-      clip-path: polygon(100% 0, 0 0, 100% 100%);
-      border-start-end-radius: calc(var(--tile-w) * 0.11);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: var(--butter);
+      box-shadow: 0 0 0 2px var(--face-ink);
     }
 
+    /*
+      Turned 90° for a riichi discard or a called tile. The side goes with the turn, so it is given
+      along x here: rotated a quarter clockwise, that lands it under the tile on screen again.
+    */
     :host(.rotated) {
       transform: rotate(90deg);
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      :host(.interactive) {
-        transition: none;
-      }
-      :host(.interactive:hover),
-      :host(.interactive:focus-visible) {
-        transform: none;
-      }
+      box-shadow:
+        var(--tile-ring),
+        var(--tile-depth) 0 0 var(--tile-side-colour),
+        calc(var(--tile-w) * 0.16) 0 calc(var(--tile-w) * 0.14) var(--drop);
     }
   `,
 })
@@ -243,6 +266,10 @@ export class TileComponent {
   readonly selected = input(false);
   readonly disabled = input(false);
   readonly dimmed = input(false);
+  /** A discard the coach flagged: the berry ring (docs/08 §5). Put on screen by M4.4. */
+  readonly flagged = input(false);
+  /** The better cut, in the hand: the jade ring and side (docs/08 §5). Put on screen by M3.5, M4.4. */
+  readonly better = input(false);
   /**
    * Draw in a specific set rather than the player's.
    *

@@ -22,8 +22,8 @@ export const appConfig: ApplicationConfig = {
       withInMemoryScrolling({ scrollPositionRestoration: 'top' }),
     ),
     provideAppInitializer(() => {
-      // Constructing the settings service here is what applies the stored theme before first paint
-      // (and upgrades stored settings from an older schema, once).
+      // Constructing the settings service here is what puts the stored motion preference on the
+      // page before first paint (and upgrades stored settings from an older schema, once).
       inject(SettingsService);
       // Start the tile sheet on its way at boot rather than when the board mounts: it is a separate
       // request, and the home screen is a head start. Not awaited — a board that renders before its

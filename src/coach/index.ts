@@ -18,6 +18,7 @@ export * from './scoring.js';
 export * from './defense.js';
 export * from './decisions.js';
 export * from './templates.js';
+export * from './voice.js';
 export * from './selfplay.js';
 export * from './protocol.js';
 export * from './client.js';

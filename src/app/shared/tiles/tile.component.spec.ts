@@ -40,37 +40,41 @@ describe('TileComponent', () => {
     );
   });
 
-  it('draws the set’s own back when it is face down and the set has one', () => {
-    const host = render({ tile: null });
-    expect(host.classList.contains('back')).toBe(true);
-    expect(host.getAttribute('aria-label')).toBe('face-down tile');
-    // The vendored art includes a back, so a face-down tile is that drawing rather than a slab.
-    expect(host.querySelector('use')?.getAttribute('href')).toBe(`#${backSymbolId('traditional')}`);
+  it('is the CSS lilac back when face down, in both sets (D.4)', () => {
+    for (const set of ['traditional', 'high-contrast'] as const) {
+      settings.set('tileSet', set);
+      const host = render({ tile: null });
+      expect(backSymbolId(set)).toBeNull();
+      expect(host.classList.contains('back')).toBe(true);
+      expect(host.getAttribute('aria-label')).toBe('face-down tile');
+      // No art at all: the vendored `Back.svg` is no longer drawn.
+      expect(host.querySelector('svg')).toBeNull();
+      expect(host.querySelector('use')).toBeNull();
+    }
   });
 
-  it('falls back to the CSS back for a set that draws no back of its own', () => {
-    settings.set('tileSet', 'high-contrast');
-    const host = render({ tile: null });
-    expect(backSymbolId('high-contrast')).toBeNull();
-    expect(host.querySelector('svg')).toBeNull();
-    expect(host.classList.contains('back')).toBe(true);
-  });
-
-  it('keeps its slab under a face and stands it down under the vendored back', () => {
+  it('keeps its slab under a face and under a back', () => {
     // Upstream's faces are the design alone on a transparent ground — the slab they sit on is
     // `Front.svg`, which is not vendored because the CSS body *is* that slab. Suppressing it here
     // is what put painted designs on the felt with no tiles under them.
-    let host = render({ tile: '5p' });
-    expect(host.classList.contains('whole-tile')).toBe(false);
+    for (const set of ['traditional', 'high-contrast'] as const) {
+      settings.set('tileSet', set);
+      expect(render({ tile: '5p' }).classList.contains('whole-tile')).toBe(false);
+      expect(render({ tile: null }).classList.contains('whole-tile')).toBe(false);
+    }
+  });
 
-    // `Back.svg`, though, is a finished tile: two slabs is a border inside a border.
-    host = render({ tile: null });
-    expect(host.classList.contains('whole-tile')).toBe(true);
+  it('carries the coach’s marks as classes: the flagged ring and the better cut (D.7)', () => {
+    let host = render({ tile: '7m' });
+    expect(host.classList.contains('flagged')).toBe(false);
+    expect(host.classList.contains('better')).toBe(false);
 
-    settings.set('tileSet', 'high-contrast');
-    fixture.detectChanges();
-    host = fixture.nativeElement as HTMLElement;
-    expect(host.classList.contains('whole-tile')).toBe(false);
+    host = render({ flagged: true });
+    expect(host.classList.contains('flagged')).toBe(true);
+
+    host = render({ flagged: false, better: true });
+    expect(host.classList.contains('better')).toBe(true);
+    expect(host.classList.contains('flagged')).toBe(false);
   });
 
   it('falls back to the inline set when the sheet could not be fetched', () => {

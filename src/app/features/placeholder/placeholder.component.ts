@@ -17,17 +17,36 @@ import { RouterLink } from '@angular/router';
   template: `
     <main class="mj-page">
       <h1>{{ title() }}</h1>
-      <p class="lede">{{ blurb() }}</p>
-      <p data-testid="placeholder-milestone">Not built yet: it arrives in {{ milestone() }}.</p>
-      <p>
-        <a class="mj-button" routerLink="/" data-testid="placeholder-home">Back to home</a>
-      </p>
+      <div class="mj-card card">
+        <p class="lede">{{ blurb() }}</p>
+        <p class="soon" data-testid="placeholder-milestone">
+          Not built yet: it arrives in {{ milestone() }}.
+        </p>
+        <p>
+          <a class="mj-button" routerLink="/" data-testid="placeholder-home">Back to home</a>
+        </p>
+      </div>
     </main>
   `,
   styles: `
     :host {
       display: block;
       min-height: 100dvh;
+    }
+
+    /* A Mochi card with a butter "coming" pill (D.8). */
+    .card {
+      display: grid;
+      gap: 1rem;
+    }
+
+    .soon {
+      justify-self: start;
+      padding: 2px 12px;
+      border-radius: 999px;
+      background: var(--butter);
+      color: var(--face-ink);
+      font-weight: 700;
     }
   `,
 })

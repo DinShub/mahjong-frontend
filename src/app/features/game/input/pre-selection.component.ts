@@ -49,28 +49,37 @@ import type { PreSelection } from '../state/game.store';
   styles: `
     :host {
       display: flex;
-      gap: 4px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px;
     }
 
-    /* 24 px tall at least: WCAG 2.5.8's floor, which the 360 px phone took them under (A11Y-06). */
+    /* Mochi pills, quieter than the action bar: a well with a fine edge, never a raised button. */
     .toggle {
-      font: inherit;
-      font-size: 11px;
-      min-height: 24px;
-      padding: 3px 8px;
+      min-height: 30px;
+      padding: 3px 12px;
+      border: 0;
       border-radius: 999px;
-      border: 1px solid var(--mj-line);
-      background: color-mix(in srgb, var(--mj-felt-edge) 70%, transparent);
-      color: var(--mj-text-muted);
+      background: var(--well);
+      box-shadow: inset 0 0 0 2px var(--dots);
+      color: var(--muted);
+      font: 700 12px/1.2 var(--font);
       cursor: pointer;
     }
 
-    /* Armed is a filled pill *and* a dot, so it is not colour alone. */
+    /* Portrait: the stage is drawn at under half size, so the type and the target are doubled. */
+    :host-context(.portrait) .toggle {
+      min-height: 64px;
+      padding: 6px 26px;
+      font-size: 26px;
+    }
+
+    /* Armed is a filled butter pill *and* a dot, so it is not colour alone. */
     .toggle.armed {
-      background: var(--mj-accent);
-      border-color: var(--mj-accent);
-      color: var(--mj-accent-ink);
-      font-weight: 700;
+      background: var(--butter);
+      box-shadow: none;
+      color: var(--face-ink);
+      font-weight: 800;
     }
 
     .toggle.armed::before {

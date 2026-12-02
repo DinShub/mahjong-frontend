@@ -82,7 +82,6 @@ const JA: MessageCatalogue = {
   // Settings
   'settings.title': '設定',
   'settings.appearance': '表示',
-  'settings.theme': 'テーマ',
   'settings.tileSet': '牌のデザイン',
   'settings.suitColour': '数牌を色分け',
   'settings.highlightDora': '手牌のドラを強調',
@@ -101,8 +100,6 @@ const JA: MessageCatalogue = {
   'settings.language': '言語',
   'settings.localeHint': '言語を変更するとアプリを再読み込みします。',
   'settings.reset': '初期設定に戻す',
-  'settings.themeClassic': '緑卓',
-  'settings.themeDark': 'ダーク',
   'settings.tilesTraditional': '伝統',
   'settings.tilesHighContrast': '高コントラスト',
   'settings.discardSelectConfirm': '選択してから確定',

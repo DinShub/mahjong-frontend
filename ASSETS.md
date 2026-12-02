@@ -61,17 +61,43 @@ first-party. A fallback that depends on a network request is not a fallback.
 
 ## Fonts
 
-| Asset   | Origin                               | Licence                         |
-| ------- | ------------------------------------ | ------------------------------- |
-| UI text | `system-ui` / platform default stack | N/A — no font files are shipped |
+| Asset                                       | Origin                                                                                                                                        | Licence                  |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| UI text: M PLUS Rounded 1c, 500 / 700 / 800 | [google/fonts `ofl/mplusrounded1c`](https://github.com/google/fonts/tree/bc0a790ea62a542b47a4ba2478249c0625057ae4/ofl/mplusrounded1c), subset | **SIL OFL 1.1**          |
+| Fallback                                    | `system-ui` / platform default stack                                                                                                          | N/A — nothing is shipped |
 
-No webfont is bundled or fetched. The stack in `styles.scss` names only fonts already on the user's
-device, so there is no font request on the critical path.
+### M PLUS Rounded 1c — subset, self-hosted, OFL 1.1
 
-The high-contrast tile set draws Latin digits and letters with `<text>` in that same stack. Those
-glyphs exist on every platform this app targets. **Nothing draws a CJK glyph with a font** — a
-headless CI image frequently has no CJK font at all, and tofu boxes render as a _passing_ screenshot
-test until a human looks. The kanji come from the vendored art instead.
+Dark Mochi sets everything in M PLUS Rounded 1c, kanji included (`SPEC.md` A23). The licence was read
+from the font itself — each binary's `name` table says _"This Font Software is licensed under the
+SIL Open Font License, Version 1.1"_, copyright _"2016 The Rounded M+ Project Authors"_ — and the
+text is kept at [`vendor/m-plus-rounded-1c/OFL.txt`](vendor/m-plus-rounded-1c/OFL.txt), with the
+commit, file hashes and the reasoning in
+[`PROVENANCE.md`](vendor/m-plus-rounded-1c/PROVENANCE.md).
+
+- **Shipped as three subset `woff2` files**, `public/fonts/mplus-rounded-1c-{500,700,800}.woff2`,
+  76.4 KB together against docs/08 §8's 150 KB. `npm run build:font` cuts them from the pinned
+  source (each download checked against its git blob hash). `npm run check:font` reads the
+  shipped woff2 files themselves and fails CI if they stop mapping a character the app draws.
+- **What the subset holds:** Latin, the punctuation the English copy uses, the four winds, `局`,
+  the language picker's `日本語`, and every non-ASCII character in `yaku-names.ts` **that the font
+  has**. M PLUS Rounded 1c has no glyph at all for **發** (hatsu, a traditional form) or **槓** (kan,
+  in 搶槓, 三槓子, 四槓子), so in kanji yaku naming those two are drawn in the system font; the
+  build declares them (`UPSTREAM_GAPS`) and fails on any other character the source lacks. The
+  exact list is [`vendor/m-plus-rounded-1c/subset.txt`](vendor/m-plus-rounded-1c/subset.txt).
+  Anything outside it — most of the `ja` catalogue — falls back to the system font;
+  `font-display: swap` keeps text visible while a file loads.
+- **Served by the site, never by Google Fonts.** The CSP, the privacy page and AC-C6 all say a
+  session talks to no host but the site; `e2e/network.spec.ts` holds that, the font included. Only
+  the 500 weight is preloaded.
+- **The notices travel inside the files**: name records 0, 13 and 14 (copyright, licence, licence
+  URL) are kept in each subset, one of the two ways OFL §2 allows a modified version to carry them.
+
+The high-contrast tile set still draws its Latin digits and letters with `<text>` in the system
+stack, not the webfont: it is the fallback set and must not depend on a fetch. **Nothing draws a
+CJK glyph on a tile with a font** — a headless CI image frequently has no CJK font at all, and tofu
+boxes render as a _passing_ screenshot test until a human looks. The kanji on tiles come from the
+vendored art; the kanji in the interface come from the subset above.
 
 ## Sound
 

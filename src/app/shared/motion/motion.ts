@@ -11,15 +11,37 @@ import { SettingsService } from '@core/settings/settings.service';
  * object can be told to `finish()`, and the event queue does exactly that when it catches up.
  */
 export type MotionName =
-  'draw' | 'discard' | 'tsumogiri' | 'call' | 'riichi' | 'dora' | 'agari' | 'score' | 'overlay';
+  | 'draw'
+  | 'discard'
+  | 'tsumogiri'
+  | 'call'
+  | 'riichi'
+  | 'dora'
+  | 'agari'
+  | 'score'
+  | 'overlay'
+  | 'bubble'
+  | 'hop'
+  | 'tag'
+  | 'buddy';
 
 export interface Motion {
   keyframes: Keyframe[];
   duration: number;
   easing: string;
+  /** Delay before it starts, in ms. */
+  delay?: number;
+  /**
+   * Mochi's moments (docs/08 §4): *"a click or key press finishes any of these at once, and none
+   * of them waits on input."* A skippable motion is finished by the next pointer press or key,
+   * anywhere on the page, so a player who has seen it once never waits for it again.
+   */
+  skippable?: boolean;
 }
 
 const ARC_OUT = 'cubic-bezier(0.22, 0.9, 0.28, 1)';
+/** Mochi's spring, for things that pop (docs/08 §4). */
+const SPRING_SOFT = 'cubic-bezier(0.3, 1.4, 0.5, 1)';
 
 export const MOTIONS: Readonly<Record<MotionName, Motion>> = {
   // The tile arrives at the hand's right edge from the wall.
@@ -98,6 +120,57 @@ export const MOTIONS: Readonly<Record<MotionName, Motion>> = {
     duration: 180,
     easing: 'ease-out',
   },
+
+  // --- Mochi (D.11): the prototype's own values ---------------------------------------------
+  // The coach speaks: the bubble pops out of the coach tile, 40% → 104% → 100%.
+  bubble: {
+    keyframes: [
+      { transform: 'scale(0.4)', opacity: 0 },
+      { transform: 'scale(1.04)', opacity: 1, offset: 0.7 },
+      { transform: 'scale(1)', opacity: 1 },
+    ],
+    duration: 480,
+    delay: 120,
+    easing: SPRING_SOFT,
+    skippable: true,
+  },
+  // …and the coach bobs as it does.
+  buddy: {
+    keyframes: [
+      { transform: 'translateY(0)' },
+      { transform: 'translateY(-10px)' },
+      { transform: 'translateY(0)' },
+    ],
+    duration: 360,
+    easing: 'ease-out',
+    skippable: true,
+  },
+  // The better cut hops twice in your hand…
+  hop: {
+    keyframes: [
+      { transform: 'none' },
+      { transform: 'translateY(-16px)', offset: 0.2 },
+      { transform: 'none', offset: 0.42 },
+      { transform: 'translateY(-10px)', offset: 0.6 },
+      { transform: 'none', offset: 0.8 },
+      { transform: 'none' },
+    ],
+    duration: 1000,
+    delay: 500,
+    easing: 'ease-in-out',
+    skippable: true,
+  },
+  // …and the "this one" tag rises in over it, then holds.
+  tag: {
+    keyframes: [
+      { opacity: 0, transform: 'translateY(8px)' },
+      { opacity: 1, transform: 'none' },
+    ],
+    duration: 300,
+    delay: 650,
+    easing: 'ease-out',
+    skippable: true,
+  },
 };
 
 @Injectable({ providedIn: 'root' })
@@ -125,11 +198,40 @@ export class MotionService {
     };
     // jsdom has no Web Animations API; a component test asserts state, not tweens.
     if (typeof target.animate !== 'function') return null;
-    return target.animate(motion.keyframes, {
+    const animation = target.animate(motion.keyframes, {
       duration: motion.duration,
       easing: motion.easing,
-      fill: 'none',
+      // A delayed entrance holds its first frame until it starts, or the element would flash in
+      // at full size and then pop.
+      fill: motion.delay !== undefined ? 'backwards' : 'none',
+      ...(motion.delay !== undefined ? { delay: motion.delay } : {}),
       ...overrides,
     });
+    if (motion.skippable === true) finishOnInput(animation);
+    return animation;
   }
+}
+
+/**
+ * Finish `animation` at the next pointer press or key, wherever it lands (docs/08 §4). Capture
+ * phase, so it runs before anything the press goes on to do, and never cancels the press itself:
+ * the click still reaches its button, it just no longer has a moving thing under it.
+ */
+export function finishOnInput(animation: Animation): void {
+  const target = globalThis as typeof globalThis & EventTarget;
+  const finish = (): void => {
+    try {
+      animation.finish();
+    } catch {
+      // An animation with an infinite duration cannot be finished; none of ours is.
+    }
+  };
+  const options = { capture: true } as const;
+  const stop = (): void => {
+    target.removeEventListener('pointerdown', finish, options);
+    target.removeEventListener('keydown', finish, options);
+  };
+  target.addEventListener('pointerdown', finish, options);
+  target.addEventListener('keydown', finish, options);
+  animation.finished.then(stop, stop);
 }

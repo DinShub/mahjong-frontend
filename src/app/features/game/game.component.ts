@@ -76,7 +76,7 @@ import type { PreSelection } from './state/game.store';
     '[attr.data-prompt]': 'store.prompt()?.promptId ?? null',
   },
   template: `
-    <mj-stage>
+    <mj-stage [class.portrait]="viewport.isPortrait()">
       @if (view(); as current) {
         @if (viewport.isPortrait()) {
           <mj-board-portrait
@@ -110,7 +110,11 @@ import type { PreSelection } from './state/game.store';
           action buttons — the toggles are a setting, not a move, and tabbing through three of them
           to reach Ron inside a five-second window is not a keyboard-playable game.
         -->
-        <div class="controls" [style]="viewport.isPortrait() ? null : actionStyle">
+        <div
+          class="controls"
+          [class.portrait]="viewport.isPortrait()"
+          [style]="viewport.isPortrait() ? portraitActionStyle : actionStyle"
+        >
           <mj-action-bar
             [prompt]="store.prompt()"
             [riichiMode]="riichiMode()"
@@ -197,19 +201,14 @@ import type { PreSelection } from './state/game.store';
       position: absolute;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 12px;
       align-items: flex-end;
       justify-content: flex-end;
     }
 
-    /* Visual order: clock and auto-buttons above the action bar. Focus order: the other way. */
+    /* Visual order: auto-buttons above the action bar. Focus order: the other way. */
     .controls .clock-row {
       order: -1;
-    }
-
-    /* Portrait puts the controls in the flow at the bottom rather than at a stage coordinate. */
-    :host-context(.portrait) .controls {
-      position: static;
     }
 
     .clock-row {
@@ -225,7 +224,20 @@ import type { PreSelection } from './state/game.store';
       place-content: center;
       justify-items: center;
       gap: 10px;
-      color: var(--mj-text-muted);
+      color: var(--muted);
+      font-size: 18px;
+    }
+
+    .waiting .primary {
+      min-height: 46px;
+      padding: 0 20px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--go);
+      color: var(--go-ink);
+      font: 800 15px/1 var(--font);
+      box-shadow: 0 4px 0 var(--go-edge);
+      cursor: pointer;
     }
 
     .spinner {
@@ -249,18 +261,15 @@ import type { PreSelection } from './state/game.store';
       inset-inline-start: 50%;
       translate: -50% 0;
       margin: 0;
-      padding: 8px 16px;
-      border-radius: 8px;
-      background: var(--mj-danger);
-      color: #2b0d0d;
-      font-weight: 600;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: var(--berry);
+      color: var(--face-ink);
+      font-weight: 800;
+      box-shadow: 0 4px 0 var(--berry-soft);
     }
 
-    @media (prefers-reduced-motion: reduce) {
-      .spinner {
-        animation: none;
-      }
-    }
+    /* Reduced motion — the system's or the app's own setting — is styles.scss's one global rule. */
   `,
 })
 export class GameComponent implements OnInit, OnDestroy {
@@ -274,6 +283,14 @@ export class GameComponent implements OnInit, OnDestroy {
   private readonly sound = inject(SoundService);
 
   protected readonly actionStyle = boxStyle(ACTION_BOX);
+  /** Under your hand on the portrait stage (900 × 1600), the full width of the tray. */
+  protected readonly portraitActionStyle = boxStyle({
+    cx: 450,
+    cy: 1360,
+    width: 860,
+    height: 240,
+    rotate: 0,
+  });
   protected readonly riichiMode = signal(false);
   protected readonly selectedSlot = signal<number | null>(null);
   /** Held here, not in the dialog: while it is open the board's keys have to stand down. */

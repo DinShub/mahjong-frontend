@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  DIAL_BOX,
+  LANDSCAPE_TRAY,
+  PLATE_CORNER,
+  PORTRAIT_TRAY,
+  plateBox,
+  pondBox,
+  rackBox,
+} from './board-layout';
+import type { Box, TrayGeometry } from './board-layout';
+import { POS_BOTTOM, POS_LEFT, POS_RIGHT, POS_TOP } from '../state/seat-position';
+import type { SeatPos } from '../state/seat-position';
+
+/**
+ * The tray's geometry (D.5, D.6): nothing on it covers anything else, at either size.
+ *
+ * Written after the S04a review found the side racks running under the corner plates once a seat
+ * held a drawn tile and a couple of melds. The sizes below are the worst the board draws: a rack
+ * of fourteen backs and three melds, a pond whose riichi tile widens its row, a plate with all
+ * three rows (score, name, tags).
+ */
+
+interface Rect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** The axis-aligned rectangle a centred, quarter-turned box covers. */
+function rectOf(box: Box, along = box.width, across = box.height): Rect {
+  const turned = Math.abs(box.rotate) === 90;
+  const w = turned ? across : along;
+  const h = turned ? along : across;
+  return {
+    left: box.cx - w / 2,
+    top: box.cy - h / 2,
+    right: box.cx + w / 2,
+    bottom: box.cy + h / 2,
+  };
+}
+
+const overlap = (a: Rect, b: Rect): boolean =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** Fourteen 26-unit backs with their gaps and the drawn tile's gap, then three melds. */
+const LONGEST_RACK = 520;
+/** A riichi tile turned in a row: 6 × 30 + gaps + the turned tile's extra 11. */
+const WIDEST_POND = 202;
+
+const OPPONENTS: SeatPos[] = [POS_RIGHT, POS_TOP, POS_LEFT];
+const SEATS: SeatPos[] = [POS_BOTTOM, POS_RIGHT, POS_TOP, POS_LEFT];
+
+function rackContent(geometry: TrayGeometry, pos: SeatPos): Rect {
+  return rectOf(rackBox(geometry, pos), LONGEST_RACK);
+}
+
+function pond(geometry: TrayGeometry, pos: SeatPos): Rect {
+  return rectOf(pondBox(geometry, pos), WIDEST_POND);
+}
+
+for (const [name, geometry] of [
+  ['landscape', LANDSCAPE_TRAY],
+  ['portrait', PORTRAIT_TRAY],
+] as const) {
+  describe(`the ${name} tray`, () => {
+    it('keeps every plate clear of every rack, even a rack of fourteen tiles and three melds', () => {
+      for (const plateAt of SEATS) {
+        const plate = plateBox(geometry, plateAt);
+        for (const rackAt of OPPONENTS) {
+          expect(
+            overlap(plate, rackContent(geometry, rackAt)),
+            `plate ${String(plateAt)} vs rack ${String(rackAt)}`,
+          ).toBe(false);
+        }
+      }
+    });
+
+    it('keeps every plate clear of every pond, a riichi row included', () => {
+      for (const plateAt of SEATS) {
+        for (const pondAt of SEATS) {
+          expect(
+            overlap(plateBox(geometry, plateAt), pond(geometry, pondAt)),
+            `plate ${String(plateAt)} vs pond ${String(pondAt)}`,
+          ).toBe(false);
+        }
+      }
+    });
+
+    it('keeps the plates inside the tray, in their own corners', () => {
+      for (const at of SEATS) {
+        const plate = plateBox(geometry, at);
+        expect(plate.left).toBeGreaterThanOrEqual(0);
+        expect(plate.top).toBeGreaterThanOrEqual(0);
+        expect(plate.right).toBeLessThanOrEqual(geometry.size);
+        expect(plate.bottom).toBeLessThanOrEqual(geometry.size);
+        const corner = PLATE_CORNER[at]!;
+        const middle = geometry.size / 2;
+        expect((plate.left + plate.right) / 2 < middle).toBe(corner.endsWith('left'));
+        expect((plate.top + plate.bottom) / 2 < middle).toBe(corner.startsWith('top'));
+      }
+    });
+
+    it('keeps the ponds clear of each other, of the racks, and of the dial', () => {
+      const dial = DIAL_BOX(geometry);
+      const radius = (dial.width * geometry.chrome) / 2;
+      for (const a of SEATS) {
+        for (const b of SEATS) {
+          if (a !== b) expect(overlap(pond(geometry, a), pond(geometry, b))).toBe(false);
+        }
+        for (const rackAt of OPPONENTS) {
+          expect(overlap(pond(geometry, a), rackContent(geometry, rackAt))).toBe(false);
+        }
+        // The pond's nearest edge to the centre is further out than the dial's rim.
+        const box = pondBox(geometry, a);
+        const inner = Math.min(
+          Math.abs(box.cx - dial.cx) - (Math.abs(box.rotate) === 90 ? box.height : box.width) / 2,
+          Math.abs(box.cy - dial.cy) - (Math.abs(box.rotate) === 90 ? box.width : box.height) / 2,
+        );
+        expect(Math.max(inner, geometry.pondInner)).toBeGreaterThan(radius);
+      }
+    });
+  });
+}

@@ -72,7 +72,7 @@ import type { ActionKind, ActionSlot } from './action-slots';
   styles: `
     :host {
       display: grid;
-      gap: 8px;
+      gap: 10px;
       justify-items: end;
       align-content: end;
       width: 100%;
@@ -81,83 +81,111 @@ import type { ActionKind, ActionSlot } from './action-slots';
 
     .slots {
       display: grid;
-      /* Eight fixed columns. The empty cells are what keeps the offered ones from moving. */
-      grid-template-columns: repeat(8, 58px);
-      gap: 6px;
+      /* Eight fixed cells, four by two. The empty ones are what keeps the offered ones from moving. */
+      grid-template-columns: repeat(4, 92px);
+      gap: 10px 8px;
     }
 
+    /* Portrait: one row of eight, sized for a thumb on a stage drawn at under half size. */
+    :host-context(.portrait) .slots {
+      grid-template-columns: repeat(8, 100px);
+      gap: 8px;
+    }
+
+    /* Mochi pills (D.7): raised on a solid edge, a spring on press (docs/08 §4). */
     .action {
-      font: inherit;
-      font-weight: 700;
-      font-size: 14px;
-      height: 52px;
-      padding: 0;
-      border-radius: 8px;
-      border: 1px solid var(--mj-line);
-      background: var(--mj-surface-raised);
-      color: var(--mj-text);
-      cursor: pointer;
       position: relative;
+      height: 50px;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: var(--lilac);
+      color: var(--plum);
+      font: 800 15px/1 var(--font);
+      box-shadow: 0 4px 0 var(--btn-edge);
+      cursor: pointer;
+      transition: transform 140ms var(--spring);
+    }
+
+    :host-context(.portrait) .action {
+      height: 96px;
+      font-size: 30px;
+      box-shadow: 0 8px 0 var(--btn-edge);
     }
 
     .action:hover:not(.empty) {
-      background: color-mix(in srgb, var(--mj-accent) 22%, var(--mj-surface-raised));
+      transform: translateY(-2px);
+    }
+
+    .action:active:not(.empty) {
+      transform: translateY(2px) scale(0.97);
+      box-shadow: 0 1px 0 var(--btn-edge);
     }
 
     .action.empty {
-      border-color: transparent;
       background: none;
+      box-shadow: inset 0 0 0 2px var(--dots);
+      opacity: 0.35;
       cursor: default;
       pointer-events: none;
     }
 
+    /* A win is the jade go button. */
     .kind-ron,
     .kind-tsumo {
-      background: var(--mj-accent);
-      color: var(--mj-accent-ink);
-      border-color: var(--mj-accent);
+      background: var(--go);
+      color: var(--go-ink);
+      box-shadow: 0 4px 0 var(--go-edge);
     }
 
+    .kind-ron:active,
+    .kind-tsumo:active {
+      box-shadow: 0 1px 0 var(--go-edge);
+    }
+
+    /* Riichi armed: the riichi colour and pressed in, so it is a shape as well as a colour. */
     .kind-riichi.armed {
-      background: var(--mj-riichi-accent);
-      color: #21160c;
-      border-color: var(--mj-riichi-accent);
+      background: var(--riichi);
+      color: var(--riichi-ink);
+      box-shadow: inset 0 3px 0 var(--inset-shade);
+      transform: translateY(3px);
     }
 
     .kind-pass {
-      color: var(--mj-text-muted);
+      color: var(--muted);
     }
 
     .count {
       position: absolute;
-      inset-block-start: 3px;
-      inset-inline-end: 5px;
-      font-size: 10px;
-      opacity: 0.75;
+      inset-block-start: 4px;
+      inset-inline-end: 12px;
+      font-size: 11px;
+      opacity: 0.85;
     }
 
     .variants {
       display: flex;
       flex-wrap: wrap;
       justify-content: flex-end;
-      gap: 6px;
-      padding: 6px;
-      border-radius: 8px;
-      background: var(--mj-felt-edge);
-      border: 1px solid var(--mj-line);
+      gap: 8px;
+      padding: 10px;
+      border-radius: 26px;
+      background: var(--card);
+      box-shadow: 0 5px 0 var(--lift);
     }
 
     .variant {
       display: flex;
       align-items: center;
       gap: 4px;
-      font: inherit;
-      font-size: 12px;
-      padding: 4px 8px;
-      border-radius: 6px;
-      border: 1px solid var(--mj-line);
-      background: var(--mj-surface-raised);
-      color: var(--mj-text);
+      min-height: 44px;
+      padding: 4px 12px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--lilac);
+      color: var(--plum);
+      font: 700 13px/1 var(--font);
+      box-shadow: 0 3px 0 var(--btn-edge);
       cursor: pointer;
     }
 
@@ -171,7 +199,7 @@ import type { ActionKind, ActionSlot } from './action-slots';
     }
 
     .variant.cancel {
-      color: var(--mj-text-muted);
+      color: var(--muted);
     }
   `,
 })

@@ -46,7 +46,8 @@ import { ViewportService } from '@core/layout/viewport.service';
       width: 100%;
       height: 100dvh;
       overflow: hidden;
-      background: var(--mj-felt-edge);
+      /* The plum room is the page's own background (styles.scss), glow and all. */
+      background: transparent;
     }
 
     /*

@@ -103,10 +103,17 @@ test.describe('settings from before the pivot', () => {
       locale: 'en',
       sound: { sfx: 0.25 },
     });
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
     await page.goto('/settings');
 
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await expect(page.getByTestId('theme-dark')).toHaveAttribute('aria-checked', 'true');
+    // The stored theme loads without error and is dropped (A21, D.2): no theme anywhere.
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.*/);
+    await expect(page.locator('[data-testid^="theme-"]')).toHaveCount(0);
     await expect(page.getByTestId('tileset-high-contrast')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('discard-one-click')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('yaku-kanji')).toHaveAttribute('aria-checked', 'true');
@@ -123,8 +130,33 @@ test.describe('settings from before the pivot', () => {
     const stored = await page.evaluate(
       () => JSON.parse(localStorage.getItem('mj.settings.v1') ?? '{}') as Record<string, unknown>,
     );
-    expect(stored['schemaVersion']).toBe(2);
-    expect(stored['theme']).toBe('dark');
+    expect(stored['schemaVersion']).toBe(3);
+    expect(stored).not.toHaveProperty('theme');
+    expect(stored['tileSet']).toBe('high-contrast');
+    expect(stored['sound']).toEqual({ sfx: 0.25, voice: 0 });
+    expect(errors).toEqual([]);
+  });
+
+  test('a stored classic-green theme from S02-S04 is dropped too, and nothing else is', async ({
+    page,
+  }) => {
+    await useSettings(page, {
+      schemaVersion: 2,
+      theme: 'classic-green',
+      tileSet: 'traditional',
+      discardMode: 'one-click',
+      fastBots: true,
+      botLevel: 'easy',
+    });
+    await page.goto('/settings');
+    await expect(page.getByTestId('discard-one-click')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('bot-level-easy')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('fast-bots')).toBeChecked();
+    const stored = await page.evaluate(
+      () => JSON.parse(localStorage.getItem('mj.settings.v1') ?? '{}') as Record<string, unknown>,
+    );
+    expect(stored['schemaVersion']).toBe(3);
+    expect(stored).not.toHaveProperty('theme');
   });
 });
 

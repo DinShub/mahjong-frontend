@@ -5,7 +5,6 @@ import { SettingsService } from '@core/settings/settings.service';
 import type { BotLevel } from '@contracts/actions';
 import type {
   DiscardMode,
-  ThemeName,
   TileNaming,
   TileSetName,
   YakuNaming,
@@ -20,9 +19,10 @@ import { TileComponent } from '@shared/tiles/tile.component';
  * Every preference, in one place.
  *
  * `tasks/backlog.md` M5: *"Settings screen: theme, tile set, yaku naming, sound levels, locale,
- * discard mode."* All six are here, plus the three M4 added behind settings that had no screen to
- * live on (suit colour, dora highlight, auto-sort) — a preference with a store and no control is
- * a hardcoded value with extra steps, which was true in both directions until now.
+ * discard mode."* All of them are here except the theme, which D.2 removed (dark Mochi is the only
+ * look, `SPEC.md` A21), plus the three M4 added behind settings that had no screen to live on
+ * (suit colour, dora highlight, auto-sort) — a preference with a store and no control is a
+ * hardcoded value with extra steps.
  *
  * Two things behave unlike the rest and say so in the UI.
  *
@@ -53,30 +53,8 @@ import { TileComponent } from '@shared/tiles/tile.component';
       <section class="panel">
         <h2 i18n="@@settings.appearance">Appearance</h2>
 
-        <div class="field">
-          <span class="label" i18n="@@settings.theme">Theme</span>
-          <div
-            class="group"
-            role="radiogroup"
-            i18n-aria-label="@@settings.theme"
-            aria-label="Theme"
-          >
-            @for (option of themes; track option.value) {
-              <button
-                type="button"
-                class="chip"
-                role="radio"
-                [class.on]="settings.theme() === option.value"
-                [attr.aria-checked]="settings.theme() === option.value"
-                [attr.data-testid]="'theme-' + option.value"
-                (click)="settings.set('theme', option.value)"
-              >
-                {{ option.label }}
-              </button>
-            }
-          </div>
-        </div>
-
+        <!-- No theme control: dark Mochi is the only look (SPEC.md A21). The tile set below is a
+             tile-face setting, not a theme. -->
         <div class="field">
           <span class="label" i18n="@@settings.tileSet">Tile set</span>
           <div class="group" role="radiogroup" aria-label="Tile set">
@@ -324,17 +302,17 @@ import { TileComponent } from '@shared/tiles/tile.component';
     </main>
   `,
   styles: `
+    /* Mochi cards and pills (D.8): every panel a raised card, every choice a pill. */
     :host {
       display: block;
       min-height: 100dvh;
-      background: var(--mj-felt);
-      color: var(--mj-text);
+      color: var(--plum);
     }
 
     main {
-      max-width: 42rem;
+      max-width: 44rem;
       margin: 0 auto;
-      padding: 3rem 1.5rem 4rem;
+      padding: 2.5rem 1.25rem 4rem;
       display: grid;
       gap: 1.25rem;
     }
@@ -347,74 +325,112 @@ import { TileComponent } from '@shared/tiles/tile.component';
 
     h1 {
       margin: 0;
-      font-size: 2rem;
+      font-size: 2.2rem;
+      font-weight: 800;
+      line-height: 1.15;
     }
 
     h2 {
-      margin: 0 0 0.75rem;
-      font-size: 1.05rem;
+      margin: 0;
+      font-size: 1.1rem;
+      font-weight: 800;
     }
 
     .panel {
-      padding: 1.25rem;
-      border-radius: 12px;
-      background: var(--mj-surface);
-      border: 1px solid var(--mj-line);
+      padding: 1.15rem 1.25rem 1.25rem;
+      border-radius: 26px;
+      background: var(--card);
+      box-shadow: 0 5px 0 var(--lift);
       display: grid;
       gap: 0.9rem;
     }
 
     .field {
       display: grid;
-      gap: 0.4rem;
+      gap: 0.45rem;
     }
 
     .label {
       font-size: 0.85rem;
-      color: var(--mj-text-muted);
+      font-weight: 700;
+      color: var(--muted);
     }
 
     .group {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.4rem;
+      gap: 0.5rem;
     }
 
     button {
-      font: inherit;
+      font: 700 14px/1.2 var(--font);
       min-height: 44px;
-      padding: 0 1rem;
-      border-radius: 8px;
+      padding: 0 1.1rem;
+      border-radius: 999px;
       cursor: pointer;
-      border: 1px solid var(--mj-line);
-      background: var(--mj-surface-raised);
-      color: var(--mj-text);
+      border: 0;
+      background: var(--lilac);
+      color: var(--plum);
+      box-shadow: 0 3px 0 var(--btn-edge);
+      transition: transform 140ms var(--spring);
     }
 
+    button:hover {
+      transform: translateY(-2px);
+    }
+
+    button:active {
+      transform: translateY(2px) scale(0.97);
+      box-shadow: 0 1px 0 var(--btn-edge);
+    }
+
+    /* Chosen: the jade fill, and a tick, so it is never colour alone. */
     .chip.on {
-      background: var(--mj-accent);
-      border-color: var(--mj-accent);
-      color: var(--mj-accent-ink);
+      background: var(--go);
+      color: var(--go-ink);
+      box-shadow: 0 3px 0 var(--go-edge);
+    }
+
+    .chip.on::before {
+      content: '✓';
+      margin-inline-end: 0.4rem;
+      font-weight: 800;
     }
 
     .tile-chip {
       display: grid;
       justify-items: center;
-      gap: 0.35rem;
-      padding: 0.5rem 0.9rem;
+      gap: 0.4rem;
+      padding: 0.7rem 1rem 0.6rem;
       min-height: 0;
+      border-radius: 22px;
+    }
+
+    .tile-chip.on::before {
+      content: none;
+    }
+
+    .tile-chip.on > span:last-child::before {
+      content: '✓ ';
     }
 
     .preview {
       display: flex;
-      gap: 2px;
+      gap: 3px;
     }
 
     .check {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.6rem;
       min-height: 44px;
+      font-weight: 700;
+    }
+
+    .check input {
+      width: 22px;
+      height: 22px;
+      accent-color: var(--go);
     }
 
     .slider {
@@ -424,27 +440,29 @@ import { TileComponent } from '@shared/tiles/tile.component';
       gap: 0.75rem;
       min-height: 44px;
       font-size: 0.9rem;
+      font-weight: 700;
     }
 
     .slider input {
       width: 100%;
-      accent-color: var(--mj-accent);
+      accent-color: var(--go);
     }
 
-    .slider.disabled {
-      opacity: 0.55;
+    /* Only the control fades: the label and value stay readable text, which still has to pass AA. */
+    .slider.disabled input {
+      opacity: 0.5;
     }
 
     .value {
       font-variant-numeric: tabular-nums;
       text-align: end;
-      color: var(--mj-text-muted);
+      color: var(--muted);
     }
 
     .hint {
       margin: 0;
-      font-size: 0.8rem;
-      color: var(--mj-text-muted);
+      font-size: 0.85rem;
+      color: var(--muted);
     }
 
     .reset {
@@ -455,11 +473,6 @@ import { TileComponent } from '@shared/tiles/tile.component';
 export class SettingsComponent {
   protected readonly settings = inject(SettingsService);
   private readonly sound = inject(SoundService);
-
-  protected readonly themes: { value: ThemeName; label: string }[] = [
-    { value: 'classic-green', label: $localize`:@@settings.themeClassic:Classic green` },
-    { value: 'dark', label: $localize`:@@settings.themeDark:Dark` },
-  ];
 
   protected readonly tileSets: { value: TileSetName; label: string }[] = [
     { value: 'traditional', label: $localize`:@@settings.tilesTraditional:Traditional` },

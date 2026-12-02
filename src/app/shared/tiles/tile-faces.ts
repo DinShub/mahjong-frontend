@@ -14,10 +14,10 @@ import type { TileStr } from '@contracts/tiles';
  *
  * **Upstream's faces are the design alone, on a transparent ground** — the slab it sits on is a
  * separate file (`Front.svg`), which is why this set keeps §3's *"tile body is CSS, not part of the
- * SVG"* exactly as written. Its `Back.svg` is the exception: that one *is* a complete tile, so the
- * CSS back steps aside for it. Hence {@link TileSetInfo.drawsBody} is per symbol rather than per
- * set — asserting it of a whole set is what put 136 painted designs on the felt with no tiles
- * under them.
+ * SVG"* exactly as written. Its `Back.svg` is a complete tile, which is why
+ * {@link TileSetInfo.drawsBody} is per symbol rather than per set — asserting it of a whole set is
+ * what once put 136 painted designs on the felt with no tiles under them. Since D.4 neither set
+ * draws its back from art: the lilac Mochi back is CSS (`docs/08-graphics-ux.md` §3).
  *
  * **`high-contrast` is geometry, in this file, inlined.** A large numeral and a suit letter, for
  * pond-size readability and low vision (§3). It stays inline and first-party for two reasons: it is
@@ -69,10 +69,12 @@ export const TILE_SET_INFO: Readonly<Record<TileSet, TileSetInfo>> = {
     idPrefix: 'mj-tr-',
     source: { kind: 'fetch', url: 'tiles/traditional.svg' },
     viewBox: VENDOR_VIEWBOX,
-    // `Front.svg` — the bare slab — is not vendored, and is not wanted: the CSS body is that slab,
-    // and it themes. `Back.svg` is a finished tile, so the CSS back gets out of its way.
-    drawsBody: { face: false, back: true },
-    backSymbolId: 'mj-tr-back',
+    // `Front.svg` — the bare slab — is not vendored, and is not wanted: the CSS body is that slab.
+    // **[D.4]** Nor is `Back.svg` drawn any more: dark Mochi's face-down tile is the CSS lilac back
+    // (docs/08 §3), the same for both sets. The file stays vendored and in the sheet (ASSETS.md),
+    // so `check:tiles` still holds the sheet to its source; nothing points a `<use>` at it.
+    drawsBody: { face: false, back: false },
+    backSymbolId: null,
   },
   'high-contrast': {
     id: 'high-contrast',

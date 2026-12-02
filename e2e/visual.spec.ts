@@ -14,12 +14,17 @@ import { answerPrompts, awaitPrompt, playToResult, startGame } from './support/a
  *   reads; state still applies, it just cuts.
  * - **Moving parts are masked.** The turn ring is, by design, different every frame.
  *
- * Snapshots are per-platform — Playwright suffixes the file — because the UI text is drawn in the
- * platform's own font (no webfont is shipped; see `ASSETS.md`). Both the linux and the win32
- * baselines are committed: the linux ones from the CI `baselines` job, the win32 ones locally.
+ * Snapshots are per-platform — Playwright suffixes the file — because each platform rasterises
+ * text and shadows its own way, webfont or not. Both the linux and the win32 baselines are
+ * committed: the linux ones from the CI `baselines` job, the win32 ones locally.
  *
  * **[S02]** The lobby, profile and replay screens are gone with the server, and so are their
  * baselines. Home, the not-found page and a placeholder are new.
+ *
+ * **[D.12]** Every screen is dark Mochi now, and every baseline was regenerated for it. The
+ * interface font is M PLUS Rounded 1c, self-hosted, so each snapshot waits for the fonts first: a
+ * screenshot taken during `font-display: swap` is the fallback font, and differs run to run. The
+ * coach showcase (development builds only, which is what the suite runs) is new.
  */
 test.describe.configure({ mode: 'default' });
 
@@ -32,6 +37,7 @@ const VIEWPORTS = [
 ];
 
 async function snap(page: Page, name: string): Promise<void> {
+  await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot(name, {
     mask: MOVING_PARTS.map((selector) => page.locator(selector)),
     maxDiffPixelRatio: 0.01,
@@ -79,6 +85,22 @@ test('not found', async ({ page }) => {
   await page.goto('/no-such-page');
   await expect(page.getByTestId('not-found')).toBeVisible();
   await snap(page, 'not-found.png');
+});
+
+test('coach showcase', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/dev/mochi');
+  await expect(page.getByTestId('coach-bubble')).toBeVisible();
+  await snap(page, 'coach-showcase.png');
+});
+
+test('board at 360 px', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await startGame(page, 'e2e-1');
+  await answerPrompts(page, 6);
+  await awaitPrompt(page);
+  await page.waitForTimeout(800);
+  await snap(page, 'board-360.png');
 });
 
 test('placeholder', async ({ page }) => {

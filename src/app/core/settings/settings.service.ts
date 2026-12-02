@@ -14,14 +14,12 @@ import type { CoachMode } from '@core/storage/schema';
  * items in the backlog are "…behind a setting" and a preference with no store is a hardcoded value
  * with extra steps.
  */
-export type ThemeName = 'classic-green' | 'dark';
 export type TileSetName = 'traditional' | 'high-contrast';
 export type TileNaming = 'western' | 'japanese';
 export type YakuNaming = 'romaji' | 'kanji' | 'english';
 export type DiscardMode = 'select-confirm' | 'one-click';
 
 export interface Settings {
-  theme: ThemeName;
   tileSet: TileSetName;
   /** Man/pin/sou tinted differently — an accessibility aid, off by default (`docs/08` §3). */
   suitColour: boolean;
@@ -63,11 +61,13 @@ export interface Settings {
  *
  * 1. Everything up to the multiplayer client's last release (no `schemaVersion` field).
  * 2. The trainer pivot: `fastBots`, `botLevel`, `coachMode`.
+ * 3. **[D.2]** Dark Mochi is the only look (`SPEC.md` A21): `theme` is gone. A stored one loads
+ *    without error and is dropped, because {@link migrateSettings} keeps only the fields listed in
+ *    {@link DEFAULT_SETTINGS}; every other stored value survives (AC-S3).
  */
-export const SETTINGS_VERSION = 2;
+export const SETTINGS_VERSION = 3;
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'classic-green',
   tileSet: 'traditional',
   suitColour: false,
   discardMode: 'select-confirm',
@@ -91,8 +91,10 @@ export { STORAGE_KEY };
  *
  * The rule is the one this file has always followed — *merge, never replace* — made explicit and
  * versioned: every value the player stored survives, and each field a later version added takes
- * its default. A value of the wrong type (hand-edited storage, a field renamed long ago) is
- * dropped for its default rather than allowed to reach a component that trusts the type.
+ * its default. A field a later version *removed* (`theme`, in version 3) is not in the defaults, so
+ * it is not copied: it is dropped, and nothing reads it. A value of the wrong type (hand-edited
+ * storage, a field renamed long ago) is dropped for its default rather than allowed to reach a
+ * component that trusts the type.
  * `sound` is merged one level deeper, so a stored `{ sfx }` from before the voice channel existed
  * does not leave `voice` undefined for a slider to bind to.
  */
@@ -142,7 +144,6 @@ export class SettingsService {
 
   private readonly systemReducedMotion = signal(matchReducedMotion());
 
-  readonly theme = computed(() => this._settings().theme);
   readonly tileSet = computed(() => this._settings().tileSet);
   readonly discardMode = computed(() => this._settings().discardMode);
   readonly tileNaming = computed(() => this._settings().tileNaming);
@@ -167,14 +168,15 @@ export class SettingsService {
       this.systemReducedMotion.set(event.matches);
     });
 
-    // The theme class is a *render* concern and an effect is the right shape for it. Persistence
-    // is not — see {@link persist}.
+    // The motion preference is a *render* concern and an effect is the right shape for it: the
+    // press springs and hover lifts are CSS transitions, and `styles.scss` turns them all off from
+    // this one attribute (D.11). Persistence is not — see {@link persist}.
     effect(() => {
-      applyThemeClass(this._settings().theme);
+      applyMotionAttribute(this._settings().reduceMotion);
     });
     // …and once at construction, before the first effect runs, because the app initializer
-    // constructs this service precisely so the stored theme is on the page before first paint.
-    applyThemeClass(this._settings().theme);
+    // constructs this service so the stored preference is on the page before first paint.
+    applyMotionAttribute(this._settings().reduceMotion);
 
     // An older object is written back once in the current shape, so the upgrade happens once.
     if (this.stored.upgraded) this.persist(this._settings());
@@ -218,10 +220,13 @@ function matchReducedMotion(): boolean {
   return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }
 
-function applyThemeClass(theme: ThemeName): void {
+/**
+ * `data-motion` on the root: `reduce` or `full` where the player chose, absent where they follow the
+ * system — in which case the stylesheet's own `prefers-reduced-motion` query decides.
+ */
+function applyMotionAttribute(reduceMotion: boolean | null): void {
   const root = globalThis.document?.documentElement;
   if (root === undefined) return;
-  root.classList.remove('theme-classic-green', 'theme-dark');
-  root.classList.add(`theme-${theme}`);
-  root.dataset['theme'] = theme;
+  if (reduceMotion === null) delete root.dataset['motion'];
+  else root.dataset['motion'] = reduceMotion ? 'reduce' : 'full';
 }

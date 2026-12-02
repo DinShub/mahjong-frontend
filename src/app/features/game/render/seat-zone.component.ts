@@ -1,26 +1,27 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
-import type { Seat, Wind } from '@contracts/actions';
 import type { TileKind, TileStr } from '@contracts/tiles';
 import type { PlayerViewSeat } from '@contracts/views';
 
 import { HandComponent } from './hand.component';
 import type { HandTile } from './hand.component';
 import { MeldsComponent } from './melds.component';
-import { NameplateComponent } from './nameplate.component';
-import { seatWindOf } from '../state/seat-position';
 
 /**
- * One seat's hand, melds and nameplate — written for the bottom orientation only.
+ * One seat's rack: its hand and its melds — written for the bottom orientation only.
  *
- * Every other seat is this component inside a rotated container (`docs/08-graphics-ux.md` §2), so
- * there is one layout to get right instead of four. The parent supplies the rotation; nothing here
- * knows which way up it is.
+ * Every opponent is this component inside a rotated container along an edge of the tray
+ * (`docs/08-graphics-ux.md` §2), so there is one layout to get right instead of four; your own is
+ * the same component under the tray, unrotated and at hand size. Nothing here knows which way up
+ * it is.
+ *
+ * **[D.5]** The nameplate is no longer part of the zone. It moved to a corner of the tray and
+ * stays upright, because text that turns with its seat ends up sideways or upside down.
  */
 @Component({
   selector: 'mj-seat-zone',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HandComponent, MeldsComponent, NameplateComponent],
+  imports: [HandComponent, MeldsComponent],
   host: {
     class: 'mj-seat-zone',
     '[class.self]': 'isSelf()',
@@ -28,16 +29,6 @@ import { seatWindOf } from '../state/seat-position';
     '[attr.data-seat]': 'seat().seat',
   },
   template: `
-    <mj-nameplate
-      [player]="seat().player"
-      [wind]="wind()"
-      [connection]="seat().connection"
-      [active]="active()"
-      [riichi]="seat().riichi !== null"
-      [progress]="progress()"
-      [testId]="testId() + '-nameplate'"
-    />
-
     <mj-hand
       [hand]="revealedHand()"
       [count]="seat().handSize"
@@ -47,6 +38,7 @@ import { seatWindOf } from '../state/seat-position';
       [interactive]="interactive()"
       [selectable]="selectable()"
       [selectedSlot]="selectedSlot()"
+      [betterTile]="isSelf() ? betterTile() : null"
       [doraKinds]="doraKinds()"
       [showDora]="isSelf() || revealAll()"
       [label]="handLabel()"
@@ -73,9 +65,8 @@ import { seatWindOf } from '../state/seat-position';
       padding: 0 8px;
     }
 
-    mj-nameplate {
-      margin-block-end: 6px;
-      flex: none;
+    :host(:not(.self)) {
+      gap: 12px;
     }
 
     mj-hand {
@@ -90,22 +81,19 @@ import { seatWindOf } from '../state/seat-position';
 })
 export class SeatZoneComponent {
   readonly seat = input.required<PlayerViewSeat>();
-  readonly dealer = input.required<Seat>();
   readonly isSelf = input(false);
-  readonly active = input(false);
   readonly interactive = input(false);
   /** Replay only: show every seat's concealed hand. See {@link revealedHand}. */
   readonly revealAll = input(false);
   readonly selectable = input<readonly TileStr[] | null>(null);
   readonly selectedSlot = input<number | null>(null);
+  /** The coach's better cut, ringed in your hand (D.7). Put on screen by M3.5 and M4.4. */
+  readonly betterTile = input<TileStr | null>(null);
   readonly doraKinds = input<ReadonlySet<TileKind>>(new Set<TileKind>());
-  readonly progress = input<number | null>(null);
   readonly testId = input('seat');
 
   readonly pick = output<HandTile>();
   readonly dragDiscard = output<HandTile>();
-
-  protected readonly wind = computed<Wind>(() => seatWindOf(this.seat().seat, this.dealer()));
 
   /**
    * Face up for you, and for anyone whose tenpai was revealed at an exhaustive draw.
@@ -113,8 +101,7 @@ export class SeatZoneComponent {
    * `revealAll` is the replay viewer's third case (`docs/07-frontend.md` §5 — *"`mySeat` selectable
    * to any of the 4 (or 'all revealed')"*). It only ever *shows* what the view already holds: a
    * live game's `PlayerView` has `null` in every other seat's `hand`, so setting it there would
-   * reveal nothing. The tiles are in the view because the replay was fed an unredacted log, which
-   * the server serves only for a finished game.
+   * reveal nothing. The tiles are in the view because the replay was fed an unredacted log.
    */
   protected readonly revealedHand = computed<readonly TileStr[] | null>(() => {
     const seat = this.seat();

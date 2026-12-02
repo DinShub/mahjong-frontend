@@ -71,82 +71,114 @@ import type { ElementRef } from '@angular/core';
       display: contents;
     }
 
+    /* A Mochi pill in the room's top-left corner (prototype .pillbtn). */
     .trigger {
       position: absolute;
-      inset-block-start: 10px;
-      inset-inline-start: 10px;
+      inset-block-start: 14px;
+      inset-inline-start: 14px;
       z-index: 3;
-      padding: 5px 14px;
+      min-height: 42px;
+      padding: 0 18px;
+      border: 0;
       border-radius: 999px;
-      border: 1px solid var(--mj-line);
-      background: var(--mj-surface-raised);
-      color: var(--mj-text);
-      font: inherit;
-      font-size: 13px;
-      font-weight: 600;
+      background: var(--card);
+      color: var(--plum);
+      font: 700 14px/1 var(--font);
+      box-shadow: 0 3px 0 var(--lift);
       cursor: pointer;
+      transition: transform 120ms var(--spring);
     }
 
-    .trigger:hover,
-    .trigger:focus-visible {
-      border-color: var(--mj-accent);
+    .trigger:hover {
+      transform: translateY(-2px);
+    }
+
+    .trigger:active {
+      transform: translateY(1px) scale(0.97);
+      box-shadow: 0 1px 0 var(--lift);
+    }
+
+    /* Portrait: the stage is drawn at under half size on a phone, so the pill is drawn larger. */
+    :host-context(.portrait) .trigger {
+      min-height: 76px;
+      padding: 0 32px;
+      font-size: 28px;
+      box-shadow: 0 5px 0 var(--lift);
     }
 
     .scrim {
       position: absolute;
       inset: 0;
       z-index: 9;
-      background: rgb(0 0 0 / 45%);
+      background: var(--scrim);
     }
 
+    /* A Mochi card: radius 26 on a solid edge, its answers as pills. */
     .modal {
       position: absolute;
       inset-block-start: 50%;
       inset-inline-start: 50%;
       translate: -50% -50%;
       z-index: 10;
-      inline-size: min(420px, 88%);
-      padding: 20px 22px;
-      border-radius: 12px;
-      border: 1px solid var(--mj-line);
-      background: var(--mj-surface-raised);
-      box-shadow: 0 18px 40px rgb(0 0 0 / 45%);
+      inline-size: min(440px, 88%);
+      padding: 22px 24px 24px;
+      border-radius: 26px;
+      background: var(--card);
+      box-shadow: 0 5px 0 var(--lift);
       text-align: center;
+    }
+
+    :host-context(.portrait) .modal {
+      zoom: 1.9;
     }
 
     .modal h2 {
       margin: 0 0 8px;
-      font-size: 19px;
+      font-size: 21px;
+      font-weight: 800;
     }
 
     .modal p {
-      margin: 0 0 16px;
-      color: var(--mj-text-muted);
-      font-size: 14px;
-      line-height: 1.45;
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.5;
     }
 
     .row {
       display: flex;
+      flex-wrap: wrap;
       gap: 10px;
       justify-content: center;
     }
 
     .row button {
-      padding: 8px 18px;
-      border-radius: 8px;
-      border: 1px solid var(--mj-line);
-      background: transparent;
-      color: var(--mj-text);
-      font: inherit;
-      font-weight: 600;
+      min-height: 46px;
+      padding: 0 20px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--lilac);
+      color: var(--plum);
+      font: 800 15px/1 var(--font);
+      box-shadow: 0 4px 0 var(--btn-edge);
       cursor: pointer;
+      transition: transform 140ms var(--spring);
     }
 
+    .row button:active {
+      transform: translateY(2px) scale(0.97);
+      box-shadow: 0 1px 0 var(--btn-edge);
+    }
+
+    /* Leaving is safe (the game is saved), so it is berry, not alarm-red. */
     .row .primary {
-      background: var(--mj-danger);
-      border-color: var(--mj-danger);
-      color: #2b0d0d;
+      background: var(--berry);
+      color: var(--face-ink);
+      box-shadow: 0 4px 0 var(--berry-soft);
+    }
+
+    .row .primary:active {
+      box-shadow: 0 1px 0 var(--berry-soft);
     }
   `,
 })

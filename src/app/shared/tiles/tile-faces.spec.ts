@@ -124,10 +124,12 @@ describe('the fetched sheet', () => {
     }
   });
 
-  it('has the face-down tile the set claims to draw', () => {
-    const back = backSymbolId('traditional');
-    expect(back).not.toBeNull();
-    expect(sheet).toContain(`id="${back ?? ''}"`);
+  it('keeps the vendored back in the sheet, and the set no longer draws it (D.4)', () => {
+    // The Mochi back is CSS (docs/08 §3). `Back.svg` stays vendored and assembled, so the sheet
+    // still matches its source, but no `<use>` points at it.
+    expect(backSymbolId('traditional')).toBeNull();
+    expect(info.drawsBody.back).toBe(false);
+    expect(sheet).toContain('id="mj-tr-back"');
   });
 
   it('is 38 symbols and no more', () => {

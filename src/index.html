@@ -13,6 +13,19 @@
       browser treats an SVG fetched for `<use>` as, and it is the hint that gets the right priority.
     -->
     <link rel="preload" as="image" type="image/svg+xml" href="tiles/traditional.svg" />
+    <!--
+      The interface font (SPEC.md A23), from this site and nowhere else. Only the 500 weight — the
+      body text — is preloaded; 700 and 800 load when a heading or a button first needs them, and
+      `font-display: swap` shows the system font until each arrives. `crossorigin` is required for a
+      font preload even on the same origin, or the browser fetches it twice.
+    -->
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="fonts/mplus-rounded-1c-500.woff2"
+      crossorigin
+    />
   </head>
   <body>
     <mj-root></mj-root>

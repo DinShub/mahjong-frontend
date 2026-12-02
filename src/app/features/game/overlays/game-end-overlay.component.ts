@@ -86,24 +86,32 @@ const ORDINAL = ['', '1st', '2nd', '3rd', '4th'];
       inset: 0;
       display: grid;
       place-items: center;
-      background: rgb(0 0 0 / 65%);
+      background: var(--scrim);
       z-index: 30;
     }
 
+    /* A Mochi card (D.8). */
     .sheet {
       display: grid;
       gap: 16px;
       max-width: 780px;
-      padding: 26px 30px;
-      border-radius: 14px;
-      background: var(--mj-surface);
-      border: 1px solid var(--mj-line);
-      box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
+      max-height: 90%;
+      overflow: auto;
+      padding: 24px 28px 26px;
+      border-radius: 26px;
+      background: var(--card);
+      box-shadow: 0 5px 0 var(--lift);
+    }
+
+    :host-context(.portrait) .sheet {
+      zoom: 1.4;
+      max-width: 620px;
     }
 
     h2 {
       margin: 0;
-      font-size: 22px;
+      font-size: 24px;
+      font-weight: 800;
     }
 
     table {
@@ -113,16 +121,16 @@ const ORDINAL = ['', '1st', '2nd', '3rd', '4th'];
 
     th,
     td {
-      padding: 6px 10px;
+      padding: 7px 10px;
       text-align: left;
-      border-block-end: 1px solid color-mix(in srgb, var(--mj-line) 50%, transparent);
+      border-block-end: 2px dotted var(--dots);
     }
 
     th {
-      font-size: 11px;
+      font-size: 12px;
       text-transform: uppercase;
       letter-spacing: 0.06em;
-      color: var(--mj-text-muted);
+      color: var(--muted);
     }
 
     .num {
@@ -142,18 +150,18 @@ const ORDINAL = ['', '1st', '2nd', '3rd', '4th'];
     }
 
     .net {
-      font-weight: 700;
-      color: var(--mj-ok);
+      font-weight: 800;
+      color: var(--jade);
     }
 
     .net.negative {
-      color: var(--mj-danger);
+      color: var(--berry);
     }
 
     .seed {
       margin: 0;
-      font-size: 12px;
-      color: var(--mj-text-muted);
+      font-size: 13px;
+      color: var(--muted);
     }
 
     code {
@@ -167,15 +175,21 @@ const ORDINAL = ['', '1st', '2nd', '3rd', '4th'];
     }
 
     .ghost {
-      font: inherit;
-      font-weight: 600;
-      min-height: 44px;
-      padding: 0 22px;
-      border-radius: 8px;
-      border: 1px solid var(--mj-line);
-      background: var(--mj-surface-raised);
-      color: var(--mj-text);
+      min-height: 46px;
+      padding: 0 24px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--go);
+      color: var(--go-ink);
+      font: 800 15px/1 var(--font);
+      box-shadow: 0 4px 0 var(--go-edge);
       cursor: pointer;
+      transition: transform 140ms var(--spring);
+    }
+
+    .ghost:active {
+      transform: translateY(2px) scale(0.97);
+      box-shadow: 0 1px 0 var(--go-edge);
     }
   `,
 })

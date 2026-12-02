@@ -5,6 +5,8 @@ import { RouterLink } from '@angular/router';
 import type { GameRecord } from '@core/storage/schema';
 import { StorageService } from '@core/storage/storage.service';
 
+import { CoachFaceComponent } from '@shared/coach/coach-face.component';
+
 /** A screen the hub links to, with what it is for. */
 interface Destination {
   path: string;
@@ -23,16 +25,19 @@ interface Destination {
 @Component({
   selector: 'mj-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [CoachFaceComponent, RouterLink],
   host: { '[attr.data-testid]': '"home"' },
   template: `
     <main class="mj-page">
-      <header>
-        <h1>Mahjong Trainer</h1>
-        <p class="lede">Riichi practice against three bots, judged by a rules engine.</p>
+      <header class="hero">
+        <mj-coach-face />
+        <div class="hero-text">
+          <h1>Mahjong Trainer</h1>
+          <p class="lede">Riichi practice against three bots, judged by a rules engine.</p>
+        </div>
       </header>
 
-      <section class="play" aria-labelledby="mj-home-play">
+      <section class="play mj-card" aria-labelledby="mj-home-play">
         <h2 id="mj-home-play">Play a game</h2>
         @if (unfinished(); as game) {
           <p data-testid="resume-note">
@@ -84,24 +89,28 @@ interface Destination {
       min-height: 100dvh;
     }
 
-    header {
+    /* The coach says hello: the tile-faced coach beside the title (A22). */
+    .hero {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+    }
+
+    .hero-text {
       display: grid;
       gap: 0.4rem;
     }
 
     .play {
       display: grid;
-      gap: 0.75rem;
-      padding: 1.25rem;
-      border-radius: 14px;
-      background: var(--mj-surface);
-      border: 1px solid var(--mj-line);
+      gap: 0.85rem;
     }
 
     .row {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.6rem;
+      gap: 0.75rem;
+      padding-block-end: 4px;
     }
 
     .destinations {
@@ -109,36 +118,44 @@ interface Destination {
       margin: 0;
       padding: 0;
       display: grid;
-      gap: 0.6rem;
+      gap: 0.85rem;
       grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
     }
 
+    /* Each destination a small Mochi card that lifts on hover and sinks on press. */
     .destinations a {
       display: grid;
       gap: 0.2rem;
       min-height: 44px;
-      padding: 0.85rem 1rem;
-      border-radius: 12px;
-      border: 1px solid var(--mj-line);
-      color: var(--mj-text);
+      padding: 0.95rem 1.15rem;
+      border-radius: 22px;
+      background: var(--card);
+      box-shadow: 0 4px 0 var(--lift);
+      color: var(--plum);
       text-decoration: none;
+      transition: transform 140ms var(--spring);
     }
 
     .destinations a:hover {
-      background: var(--mj-surface);
+      transform: translateY(-2px);
+    }
+
+    .destinations a:active {
+      transform: translateY(2px) scale(0.98);
+      box-shadow: 0 1px 0 var(--lift);
     }
 
     .title {
-      font-weight: 700;
+      font-weight: 800;
     }
 
     .blurb {
-      color: var(--mj-text-muted);
+      color: var(--muted);
       font-size: 0.9rem;
     }
 
     footer a {
-      color: var(--mj-text-muted);
+      color: var(--muted);
       display: inline-block;
       min-height: 24px;
     }
@@ -166,7 +183,7 @@ export class HomeComponent implements OnInit {
     {
       path: '/settings',
       title: 'Settings',
-      blurb: 'Tiles, theme, sound, bots.',
+      blurb: 'Tiles, sound, motion, bots.',
       testId: 'to-settings',
     },
   ];

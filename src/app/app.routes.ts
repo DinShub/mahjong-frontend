@@ -83,6 +83,19 @@ export const routes: Routes = [
       milestone: 'M6',
     },
   },
+  // Development builds only: dark Mochi's coach pieces before any screen uses them (TASKS D.7,
+  // D.10, D.11). `ngDevMode` is `false` in an optimised build, so the route and its chunk are
+  // dropped, the same way the coach worker's test hook is (`app.config.ts`).
+  ...(typeof ngDevMode === 'undefined' || ngDevMode
+    ? [
+        {
+          path: 'dev/mochi',
+          title: 'Mochi (dev) · Mahjong Trainer',
+          loadComponent: () =>
+            import('@features/dev/mochi-showcase.component').then((m) => m.MochiShowcaseComponent),
+        },
+      ]
+    : []),
   {
     path: '**',
     title: 'Not found · Mahjong Trainer',

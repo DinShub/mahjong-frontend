@@ -12,14 +12,24 @@ test.describe('settings', () => {
     await expectAccessible(page);
   });
 
-  test('changes the theme, and the change survives a reload', async ({ page }) => {
+  test('has no theme control: dark Mochi is the only look (A21, D.2)', async ({ page }) => {
     await page.goto('/settings');
-    await page.getByTestId('theme-dark').click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await expect(page.locator('[data-testid^="theme-"]')).toHaveCount(0);
+    await expect(page.getByRole('radiogroup', { name: 'Theme' })).toHaveCount(0);
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.*/);
+    // The one look, from the tokens on :root: the plum room behind everything.
+    const background = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
+    );
+    expect(background).toBe('#1b1830');
+  });
 
+  test('changes a setting, and the change survives a reload', async ({ page }) => {
+    await page.goto('/settings');
+    await page.getByTestId('tileset-high-contrast').click();
     await page.reload();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await expect(page.getByTestId('theme-dark')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('tileset-high-contrast')).toHaveAttribute('aria-checked', 'true');
     await expectAccessible(page);
   });
 
@@ -68,12 +78,12 @@ test.describe('settings', () => {
 
   test('resets everything back to the defaults', async ({ page }) => {
     await page.goto('/settings');
-    await page.getByTestId('theme-dark').click();
+    await page.getByTestId('tileset-high-contrast').click();
     await page.getByTestId('yaku-kanji').click();
     await page.getByTestId('discard-one-click').click();
 
     await page.getByTestId('reset-settings').click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'classic-green');
+    await expect(page.getByTestId('tileset-traditional')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('yaku-romaji')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('discard-select-confirm')).toHaveAttribute(
       'aria-checked',

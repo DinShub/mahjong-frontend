@@ -56,34 +56,42 @@ interface WaitTile {
     </span>
   `,
   styles: `
+    /* A Mochi card pill (D.5): what your hand waits on, beside it in the room. */
     :host {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 4px 10px;
-      border-radius: 8px;
-      background: color-mix(in srgb, var(--mj-surface) 88%, transparent);
-      border: 1px solid var(--mj-line);
+      gap: 10px;
+      padding: 8px 14px 10px;
+      border-radius: 22px;
+      background: var(--card);
+      box-shadow: 0 4px 0 var(--lift);
     }
 
+    /* Furiten: a berry ring as well as the words. */
     :host(.furiten) {
-      border-color: var(--mj-danger);
+      box-shadow:
+        0 0 0 3px var(--berry),
+        0 4px 0 3px var(--lift);
+    }
+
+    :host-context(.portrait) {
+      zoom: 1.4;
     }
 
     .label {
-      font-size: 11px;
-      letter-spacing: 0.02em;
-      color: var(--mj-text-muted);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
       white-space: nowrap;
     }
 
     :host(.furiten) .label {
-      color: var(--mj-danger);
+      color: var(--berry);
     }
 
     .tiles {
       display: flex;
-      gap: 2px;
+      gap: 3px;
     }
 
     /*

@@ -1,14 +1,25 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 
-import { compareTileStr } from '@contracts/tiles';
+import { compareTileStr, tileStrToKind } from '@contracts/tiles';
 import type { TileKind, TileStr } from '@contracts/tiles';
 
 import { SettingsService } from '@core/settings/settings.service';
 
 import { AnimateInDirective } from '@shared/motion/animate-in.directive';
+import { MotionService } from '@shared/motion/motion';
 
 import { TileComponent } from '@shared/tiles/tile.component';
 import type { TileSize } from '@shared/tiles/tile.component';
+import { tileName } from '@shared/tiles/tile-names';
 
 import { isDora } from '../state/dora';
 
@@ -44,22 +55,31 @@ export interface HandTile {
   template: `
     <div class="tiles" role="group" [attr.aria-label]="groupLabel()">
       @for (entry of tiles(); track entry.key) {
-        <mj-tile
-          [tile]="entry.tile"
-          [size]="size()"
-          [interactive]="interactive() && entry.selectable"
-          [disabled]="interactive() && !entry.selectable"
-          [selected]="entry.slot === selectedSlot()"
-          [marker]="entry.dora && showDora()"
-          [testId]="testId() + '-' + entry.slot"
-          [class.drawn]="entry.drawn"
-          mjAnimateIn="draw"
-          [mjAnimateWhen]="entry.drawn"
-          (click)="pick.emit(entry)"
-          (keydown.enter)="pick.emit(entry)"
-          (keydown.space)="pick.emit(entry); $event.preventDefault()"
-          (pointerdown)="onPointerDown($event, entry)"
-        />
+        <span class="slot" [class.drawn]="entry.drawn">
+          <mj-tile
+            [tile]="entry.tile"
+            [size]="size()"
+            [interactive]="interactive() && entry.selectable"
+            [disabled]="interactive() && !entry.selectable"
+            [selected]="entry.slot === selectedSlot()"
+            [better]="entry.slot === betterSlot()"
+            [marker]="entry.dora && showDora()"
+            [ariaLabel]="entry.slot === betterSlot() ? betterLabel(entry) : null"
+            [testId]="testId() + '-' + entry.slot"
+            [class.drawn]="entry.drawn"
+            mjAnimateIn="draw"
+            [mjAnimateWhen]="entry.drawn"
+            (click)="pick.emit(entry)"
+            (keydown.enter)="pick.emit(entry)"
+            (keydown.space)="pick.emit(entry); $event.preventDefault()"
+            (pointerdown)="onPointerDown($event, entry)"
+          />
+          @if (entry.slot === betterSlot()) {
+            <!-- The better cut (docs/08 §5, D.7): a jade ring on the tile, and this tag over it.
+                 It hops twice and the tag rises in (D.11); a click or a key finishes both. -->
+            <span class="this-one" aria-hidden="true" data-testid="this-one">this one</span>
+          }
+        </span>
       }
     </div>
   `,
@@ -72,13 +92,50 @@ export interface HandTile {
     .tiles {
       display: flex;
       align-items: flex-end;
-      gap: 2px;
-      padding-block-start: 12px;
+      gap: 4px;
+      padding-block-start: 16px;
+    }
+
+    .slot {
+      position: relative;
+      display: block;
+      flex: none;
     }
 
     /* The detached drawn tile: a real gap, wide enough to be unmistakable at a glance. */
-    mj-tile.drawn {
+    .slot.drawn {
       margin-inline-start: 22px;
+    }
+
+    /* The "this one" tag (prototype .this-one): a jade pill with a point, over the better cut. */
+    .this-one {
+      position: absolute;
+      inset-block-end: calc(100% + 10px);
+      inset-inline-start: 50%;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: var(--go);
+      color: var(--go-ink);
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.4;
+      white-space: nowrap;
+      translate: -50% 0;
+      pointer-events: none;
+    }
+
+    .this-one::after {
+      content: '';
+      position: absolute;
+      inset-inline-start: 50%;
+      inset-block-end: -5px;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      background: var(--go);
+      translate: -50% 0;
+      rotate: 45deg;
+      z-index: -1;
     }
   `,
 })
@@ -104,9 +161,66 @@ export class HandComponent {
   readonly showDora = input(true);
   readonly testId = input('hand');
   readonly label = input<string | null>(null);
+  /**
+   * The coach's better cut (docs/08 §5, D.7): the tile gets the jade ring and the "this one" tag.
+   * A face, not a slot — the coach names a tile, and the first copy of it in the hand carries the
+   * mark. Put on screen by M3.5 (the efficiency drill) and M4.4 (flag every mistake).
+   */
+  readonly betterTile = input<TileStr | null>(null);
 
   readonly pick = output<HandTile>();
   readonly dragDiscard = output<HandTile>();
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly motion = inject(MotionService);
+
+  /**
+   * Which rendered slot carries the better-cut mark, `null` for none.
+   *
+   * The exact face first: the coach names a plain `5p` whenever one is held and `0p` only when the
+   * red five is the only one (`efficiency.ts → heldAs`), and the hand sorts the red five first, so
+   * matching by kind would ring the red five — telling the learner to cut their dora, and in the
+   * wrong place when the plain one is the tile just drawn. The drawn tile is checked before the
+   * hand for the same reason: cutting the tile you drew is a tsumogiri, and opponents read that.
+   * Only when no tile matches exactly does the first tile of the same kind carry it.
+   */
+  protected readonly betterSlot = computed<number | null>(() => {
+    const better = this.betterTile();
+    if (better === null) return null;
+    const tiles = this.tiles();
+    const drawnFirst = [...tiles.filter((t) => t.drawn), ...tiles.filter((t) => !t.drawn)];
+    const exact = drawnFirst.find((tile) => tile.tile === better);
+    if (exact !== undefined) return exact.slot;
+    const kind = tileStrToKind(better);
+    return (
+      drawnFirst.find((tile) => tile.tile !== null && tileStrToKind(tile.tile) === kind)?.slot ??
+      null
+    );
+  });
+
+  constructor() {
+    // The better cut hops twice in the hand and its tag rises in over it (docs/08 §4, D.11). Once
+    // per mark — keyed on the tile the coach named, not the slot, so a new mark on the same slot
+    // still hops and a re-sort does not replay it — after the render that put it there. A click or
+    // a key finishes both at once, and under reduced motion neither plays.
+    let shown: TileStr | null = null;
+    afterRenderEffect(() => {
+      const better = this.betterTile();
+      const slot = this.betterSlot();
+      if (better === shown) return;
+      shown = better;
+      if (better === null || slot === null) return;
+      const tile = this.host.nativeElement.querySelector<HTMLElement>('mj-tile.better');
+      const tag = this.host.nativeElement.querySelector<HTMLElement>('.this-one');
+      if (tile !== null) this.motion.play(tile, 'hop');
+      if (tag !== null) this.motion.play(tag, 'tag');
+    });
+  }
+
+  protected betterLabel(entry: HandTile): string {
+    const name = entry.tile === null ? '' : tileName(entry.tile, this.settings.tileNaming());
+    return `${name}, the better cut`;
+  }
 
   protected readonly groupLabel = computed(() => {
     const explicit = this.label();

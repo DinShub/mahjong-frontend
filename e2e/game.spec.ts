@@ -114,18 +114,22 @@ test.describe('playing a hand', () => {
     );
     expect(symbols).toBeGreaterThanOrEqual(38);
 
-    // …and every tile is *on* something, not a painted design lying on the felt.
+    // …and every tile is *on* something, not a painted design lying on the tray: the Mochi body
+    // (D.4), an ivory slab on a pink side, rounded to 28% of its width.
     const slab = await first.evaluate((el) => {
       const style = getComputedStyle(el);
       return {
         wholeTile: el.classList.contains('whole-tile'),
-        backgroundImage: style.backgroundImage,
-        borderStyle: style.borderTopStyle,
+        background: style.backgroundColor,
+        shadow: style.boxShadow,
+        radius: parseFloat(style.borderTopLeftRadius),
+        cssWidth: parseFloat(style.width),
       };
     });
     expect(slab.wholeTile).toBe(false);
-    expect(slab.backgroundImage).not.toBe('none');
-    expect(slab.borderStyle).not.toBe('none');
+    expect(slab.background).toBe('rgb(246, 241, 234)');
+    expect(slab.shadow).toContain('rgb(197, 140, 162)');
+    expect(slab.radius / slab.cssWidth).toBeCloseTo(0.28, 2);
   });
 
   test('offers exactly the actions the table sent, and no others', async ({ page }) => {

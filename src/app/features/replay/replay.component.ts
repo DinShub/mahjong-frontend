@@ -60,7 +60,7 @@ import type { ReplaySpeed, ReplayViewer } from './replay.store';
       </div>
     } @else if (store.view()) {
       @let view = store.view()!;
-      <mj-stage>
+      <mj-stage [class.portrait]="viewport.isPortrait()">
         @if (viewport.isPortrait()) {
           <mj-board-portrait [view]="view" [revealAll]="store.revealAll()" [uraIndicators]="[]" />
         } @else {

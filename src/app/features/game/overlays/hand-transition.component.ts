@@ -34,30 +34,35 @@ import { WIND_NAME } from '../state/seat-position';
       inset: 0;
       display: grid;
       place-items: center;
-      background: rgb(0 0 0 / 45%);
+      background: var(--scrim);
       z-index: 15;
       pointer-events: none;
     }
 
+    /* A Mochi card, popping in on the soft spring (D.8, D.11). */
     .card {
       display: grid;
       gap: 4px;
       justify-items: center;
-      padding: 18px 40px;
-      border-radius: 12px;
-      background: var(--mj-surface);
-      border: 1px solid var(--mj-line);
-      animation: rise 220ms ease-out;
+      padding: 20px 44px;
+      border-radius: 26px;
+      background: var(--card);
+      box-shadow: 0 5px 0 var(--lift);
+      animation: rise 260ms var(--spring-soft);
+    }
+
+    :host-context(.portrait) .card {
+      zoom: 2;
     }
 
     .round {
-      font-size: 26px;
-      font-weight: 700;
+      font-size: 28px;
+      font-weight: 800;
     }
 
     .honba {
-      font-size: 13px;
-      color: var(--mj-text-muted);
+      font-size: 14px;
+      color: var(--muted);
     }
 
     @keyframes rise {
@@ -67,11 +72,7 @@ import { WIND_NAME } from '../state/seat-position';
       }
     }
 
-    @media (prefers-reduced-motion: reduce) {
-      .card {
-        animation: none;
-      }
-    }
+    /* Reduced motion — the system's or the app's own setting — is styles.scss's one global rule. */
   `,
 })
 export class HandTransitionComponent {

@@ -122,21 +122,27 @@ interface YakuRow {
       inset: 0;
       display: grid;
       place-items: center;
-      background: rgb(0 0 0 / 55%);
+      background: var(--scrim);
       z-index: 20;
     }
 
+    /* A Mochi card (D.8): radius 26 on a solid edge. */
     .sheet {
       display: grid;
       gap: 14px;
       max-width: 880px;
       max-height: 90%;
       overflow: auto;
-      padding: 22px 26px;
-      border-radius: 14px;
-      background: var(--mj-surface);
-      border: 1px solid var(--mj-line);
-      box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
+      padding: 22px 26px 24px;
+      border-radius: 26px;
+      background: var(--card);
+      box-shadow: 0 5px 0 var(--lift);
+    }
+
+    /* Portrait: drawn larger, since the stage is under half size on a phone. */
+    :host-context(.portrait) .sheet {
+      zoom: 1.6;
+      max-width: 540px;
     }
 
     .winner {
@@ -152,36 +158,41 @@ interface YakuRow {
 
     h2 {
       margin: 0;
-      font-size: 20px;
+      font-size: 22px;
+      font-weight: 800;
     }
 
     .how {
       font-size: 13px;
-      color: var(--mj-text-muted);
+      font-weight: 700;
+      color: var(--muted);
       text-transform: uppercase;
       letter-spacing: 0.08em;
     }
 
     .limit {
       margin-inline-start: auto;
-      padding: 2px 10px;
+      padding: 2px 12px;
       border-radius: 999px;
-      background: var(--mj-accent);
-      color: var(--mj-accent-ink);
-      font-weight: 700;
+      background: var(--butter);
+      color: var(--face-ink);
+      font-weight: 800;
       font-size: 13px;
     }
 
     .hand {
       display: flex;
       align-items: flex-end;
-      gap: 2px;
+      gap: 3px;
       flex-wrap: wrap;
+      padding: 12px 14px 16px;
+      border-radius: 18px;
+      background: var(--well);
     }
 
+    /* The winning tile: a butter ring, the same ring as a chosen tile, never a tint alone. */
     .hand mj-tile.winning {
-      box-shadow: 0 0 0 2px var(--mj-accent);
-      border-radius: 5px;
+      --tile-ring: 0 0 0 3px var(--butter);
     }
 
     .hand mj-melds {
@@ -205,14 +216,13 @@ interface YakuRow {
     }
 
     .yaku tfoot td {
-      border-block-start: 1px solid var(--mj-line);
-      padding-block-start: 5px;
-      font-weight: 700;
+      border-block-start: 2px dotted var(--dots);
+      padding-block-start: 6px;
+      font-weight: 800;
     }
 
-    /* Full-strength and bold rather than the accent: gold on the green sheet is 4.3:1, under AA. */
     .yaku .points {
-      color: var(--mj-text);
+      color: var(--plum);
       font-weight: 800;
     }
 
@@ -220,32 +230,33 @@ interface YakuRow {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 8px;
-      padding-block-start: 8px;
-      border-block-start: 1px solid var(--mj-line);
     }
 
     .delta {
       display: grid;
       gap: 2px;
+      padding: 8px 12px;
+      border-radius: 18px;
+      background: var(--well);
       font-variant-numeric: tabular-nums;
     }
 
     .delta .who {
-      font-size: 11px;
-      color: var(--mj-text-muted);
+      font-size: 12px;
+      color: var(--muted);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
     .delta .value {
-      font-size: 18px;
-      font-weight: 700;
-      color: var(--mj-ok);
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--jade);
     }
 
     .delta.negative .value {
-      color: var(--mj-danger);
+      color: var(--berry);
     }
 
     .ura {
@@ -255,22 +266,32 @@ interface YakuRow {
     }
 
     .ura .label {
-      font-size: 11px;
-      color: var(--mj-text-muted);
+      font-size: 12px;
+      color: var(--muted);
       margin-inline-end: 4px;
     }
 
     .dismiss {
       justify-self: end;
-      font: inherit;
-      font-weight: 600;
-      min-height: 44px;
-      padding: 0 22px;
-      border-radius: 8px;
-      border: 1px solid var(--mj-line);
-      background: var(--mj-surface-raised);
-      color: var(--mj-text);
+      min-height: 46px;
+      padding: 0 24px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--go);
+      color: var(--go-ink);
+      font: 800 15px/1 var(--font);
+      box-shadow: 0 4px 0 var(--go-edge);
       cursor: pointer;
+      transition: transform 140ms var(--spring);
+    }
+
+    .dismiss:hover {
+      transform: translateY(-2px);
+    }
+
+    .dismiss:active {
+      transform: translateY(2px) scale(0.97);
+      box-shadow: 0 1px 0 var(--go-edge);
     }
   `,
 })

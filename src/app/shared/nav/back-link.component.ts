@@ -24,19 +24,30 @@ import { Router } from '@angular/router';
     </button>
   `,
   styles: `
+    /* A Mochi pill (prototype .pillbtn). */
     button {
       display: inline-flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: 0.5rem;
       min-height: 44px;
-      padding: 0 0.8rem 0 0.6rem;
-      font: inherit;
-      font-size: 0.9rem;
-      border-radius: 8px;
+      padding: 0 1.1rem 0 0.9rem;
+      border: 0;
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--plum);
+      font: 700 14px/1 var(--font);
+      box-shadow: 0 3px 0 var(--lift);
       cursor: pointer;
-      border: 1px solid var(--mj-line);
-      background: var(--mj-surface-raised);
-      color: var(--mj-text);
+      transition: transform 120ms var(--spring);
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+    }
+
+    button:active {
+      transform: translateY(1px) scale(0.97);
+      box-shadow: 0 1px 0 var(--lift);
     }
   `,
 })

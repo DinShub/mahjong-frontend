@@ -88,31 +88,37 @@ const REASON_LABEL: Readonly<Record<RyuukyokuReason, string>> = {
       inset: 0;
       display: grid;
       place-items: center;
-      background: rgb(0 0 0 / 55%);
+      background: var(--scrim);
       z-index: 20;
     }
 
+    /* A Mochi card (D.8). */
     .sheet {
       display: grid;
       gap: 14px;
       max-width: 760px;
       max-height: 90%;
       overflow: auto;
-      padding: 22px 26px;
-      border-radius: 14px;
-      background: var(--mj-surface);
-      border: 1px solid var(--mj-line);
-      box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
+      padding: 22px 26px 24px;
+      border-radius: 26px;
+      background: var(--card);
+      box-shadow: 0 5px 0 var(--lift);
+    }
+
+    :host-context(.portrait) .sheet {
+      zoom: 1.6;
+      max-width: 540px;
     }
 
     h2 {
       margin: 0;
-      font-size: 20px;
+      font-size: 22px;
+      font-weight: 800;
     }
 
     .nagashi {
       margin: 6px 0 0;
-      color: var(--mj-accent);
+      color: var(--butter);
       font-size: 14px;
     }
 
@@ -126,14 +132,13 @@ const REASON_LABEL: Readonly<Record<RyuukyokuReason, string>> = {
       grid-template-columns: 180px 1fr auto;
       align-items: center;
       gap: 12px;
-      padding: 6px 10px;
-      border-radius: 8px;
-      background: var(--mj-felt-edge);
-      border: 1px solid transparent;
+      padding: 8px 14px;
+      border-radius: 18px;
+      background: var(--well);
     }
 
     .seat.tenpai {
-      border-color: var(--mj-line);
+      box-shadow: inset 0 0 0 2px var(--jade-soft);
     }
 
     .who {
@@ -150,47 +155,53 @@ const REASON_LABEL: Readonly<Record<RyuukyokuReason, string>> = {
     }
 
     .badge {
-      padding: 1px 7px;
-      border-radius: 4px;
-      background: var(--mj-ok);
-      color: #10210f;
-      font-size: 11px;
-      font-weight: 700;
+      padding: 1px 9px;
+      border-radius: 999px;
+      background: var(--go);
+      color: var(--go-ink);
+      font-size: 12px;
+      font-weight: 800;
     }
 
-    /* Full-strength text: the muted ink on the raised surface is 3.9:1, under AA for 11 px. */
     .badge.noten {
-      background: var(--mj-surface-raised);
-      color: var(--mj-text);
+      background: var(--lilac);
+      color: var(--plum);
     }
 
     .hand {
       display: flex;
-      gap: 1px;
+      gap: 2px;
       flex-wrap: wrap;
+      padding-block-end: 3px;
     }
 
     .delta {
       font-variant-numeric: tabular-nums;
-      font-weight: 700;
-      color: var(--mj-ok);
+      font-weight: 800;
+      color: var(--jade);
     }
 
     .delta.negative {
-      color: var(--mj-danger);
+      color: var(--berry);
     }
 
     .dismiss {
       justify-self: end;
-      font: inherit;
-      font-weight: 600;
-      min-height: 44px;
-      padding: 0 22px;
-      border-radius: 8px;
-      border: 1px solid var(--mj-line);
-      background: var(--mj-surface-raised);
-      color: var(--mj-text);
+      min-height: 46px;
+      padding: 0 24px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--go);
+      color: var(--go-ink);
+      font: 800 15px/1 var(--font);
+      box-shadow: 0 4px 0 var(--go-edge);
       cursor: pointer;
+      transition: transform 140ms var(--spring);
+    }
+
+    .dismiss:active {
+      transform: translateY(2px) scale(0.97);
+      box-shadow: 0 1px 0 var(--go-edge);
     }
   `,
 })

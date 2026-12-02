@@ -50,6 +50,7 @@ export interface PondSlot {
             <mj-tile
               [tile]="slot.discard.tile"
               size="pond"
+              [flagged]="slot.index === flaggedIndex()"
               [rotated]="slot.discard.riichiDeclaration"
               [class.riichi]="slot.discard.riichiDeclaration"
               [class.tsumogiri]="slot.discard.tsumogiri"
@@ -97,13 +98,14 @@ export interface PondSlot {
       opacity: 0.45;
     }
 
+    /* A called tile's slot: a soft dip in the tray (prototype .pond .gap), not a dashed box. */
     .gap {
       display: block;
       width: 30px;
       height: 41px;
-      border-radius: 3px;
-      border: 1px dashed color-mix(in srgb, var(--mj-line) 60%, transparent);
-      opacity: 0.35;
+      border-radius: 9px;
+      background: var(--tray-deep);
+      box-shadow: inset 0 2px 0 var(--inset-shade);
     }
 
     .gap.rotated {
@@ -116,8 +118,17 @@ export interface PondSlot {
 export class PondComponent {
   readonly discards = input.required<readonly DiscardWire[]>();
   readonly testId = input('pond');
-  /** Portrait shrinks ponds to two rows with a tap to expand (`docs/08-graphics-ux.md` §2). */
+  /**
+   * Rows before the last one absorbs the rest. Four on both boards since D.6 — the S02 portrait
+   * module's two-row ponds with a tap to expand went with it — and kept as an input for a drill
+   * board that has less room (M3.3).
+   */
   readonly maxRows = input(POND_ROWS);
+  /**
+   * The discard the coach flagged, by its index in this pond: the berry ring (docs/08 §5, D.7).
+   * `null` for none. Put on screen by M4.4, *flag every mistake*.
+   */
+  readonly flaggedIndex = input<number | null>(null);
 
   /** Only the discard that just landed animates; everything else is already on the table. */
   protected readonly newestIndex = computed(() => this.discards().length - 1);

@@ -1,49 +1,136 @@
 /**
- * Global styles and theme tokens.
+ * Global styles and the one token set: dark Mochi (`SPEC.md` A21, `docs/08-graphics-ux.md` §6).
  *
- * Everything visual is a custom property (`docs/08-graphics-ux.md` §6): felt, tile body, tile face
- * ink, highlights, riichi accent. Components reference tokens only — no hardcoded colours — so a
- * theme switch is a class on the root element. `classic-green` is the default; `dark` is the
- * alternate.
+ * There is one look and no theme setting, so the tokens are set once on `:root`: no theme class, no
+ * light mode, and `prefers-color-scheme` is ignored. The palette keeps the prototype's own names
+ * (`docs/ui-prototypes/2026-12-02/mochi.html`), and the app's `--mj-*` tokens are mapped onto it as
+ * docs/08 §6 says (`--tray` drives `--mj-felt`, `--card` `--mj-surface`, `--plum` `--mj-text`…), so a
+ * component written against either name gets the same colour.
  *
- * Contrast (`docs/07-frontend.md` §7, WCAG AA — 4.5:1 for body text, 3:1 for large text and UI
- * boundaries). The ratios that matter are asserted in `contrast.spec.ts` rather than eyeballed,
- * because a token nudged one step darker to look nicer is exactly how a palette drifts under AA.
+ * Contrast (WCAG AA: 4.5:1 for text, 3:1 for large text and UI boundaries) is asserted pair by pair
+ * in `shared/theme/contrast.spec.ts`, which reads this block, rather than eyeballed: a token nudged
+ * one step to look nicer is exactly how a palette drifts under AA.
  */
 
-:root,
-.theme-classic-green {
-  --mj-felt: #14532d;
-  --mj-felt-edge: #0d3b20;
-  --mj-surface: #1b6338;
-  --mj-surface-raised: #23764a;
-  --mj-line: #7ecfa4;
-  --mj-text: #f4f6f2;
-  --mj-text-muted: #cfe0d5;
-  --mj-accent: #f0c463;
-  --mj-accent-ink: #2a1e00;
-  --mj-ok: #8ee0a5;
-  --mj-warn: #f0c463;
-  --mj-danger: #ffc2c2;
+/*
+ * M PLUS Rounded 1c (A23), self-hosted subsets built by `npm run build:font` from the OFL source
+ * pinned in `scripts/build-font-subset.mjs`: Latin plus the kanji the app draws. Never loaded from
+ * Google Fonts (AC-C6: a session talks to no other host). A glyph outside the subset — most of the
+ * `ja` catalogue — falls back to the system font, which is what `font-display: swap` and the stack
+ * below are for. Root-relative so the build leaves them where `public/` puts them.
+ */
+@font-face {
+  font-family: 'M PLUS Rounded 1c';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/mplus-rounded-1c-500.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'M PLUS Rounded 1c';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/mplus-rounded-1c-700.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'M PLUS Rounded 1c';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('/fonts/mplus-rounded-1c-800.woff2') format('woff2');
+}
+
+:root {
+  /* The room, its panels and soft fills. */
+  --bg: #1b1830;
+  --glow: #2a2450;
+  --card: #2b2747;
+  --well: #221e3b;
+  --lilac: #3a3462;
+
+  /* The table: a deep-jade tray with a lighter rim and a darker base. */
+  --tray: #1f4a40;
+  --tray-hi: #2b6152;
+  --tray-rim: #2f6b5b;
+  --tray-base: #163a31;
+  --tray-deep: #183e35;
+
+  /* Ink. `--face-ink` is for anything drawn on a light surface and must not flip with `--plum`. */
+  --plum: #f2effc;
+  --muted: #bcb6da;
+  --face-ink: #2d2a4a;
+
+  /* The coach's marks: berry for a slip, jade for the better cut. */
+  --berry: #ff8bab;
+  --berry-soft: #4b2346;
+  --jade: #74e2b6;
+  --jade-soft: #1c4338;
+  --butter: #f3d67a;
+  --go: #74e2b6;
+  --go-ink: #0f2b22;
+  --go-edge: #3c9e7b;
+  --better-side: #3c9e7b;
+
+  /* Riichi: the one piece of state that must be unmissable, so it has a colour of its own. */
+  --riichi: #ffb68a;
+  --riichi-ink: #2d1a0e;
+
+  /* Tiles (docs/08 §3): an ivory body on a dusty-pink side; lilac backs. */
+  --tile: #f6f1ea;
+  --tile-side: #c58ca2;
+  --back: #8c7bd9;
+  --back-2: #7563c5;
+  --back-edge: #e9e3f6;
+
+  /* Edges and shadows: raised things sit on a solid edge rather than a blur. */
+  --lift: #120f22;
+  --btn-edge: #221d40;
+  --dots: #4a4370;
+  --line: #8f88b5;
+  --cheek: #ff9fb8;
+  --drop: rgb(0 0 0 / 42%);
+  --scrim: rgb(10 8 20 / 62%);
+  --inset-shade: rgb(0 0 0 / 18%);
+  --back-dot: rgb(255 255 255 / 30%);
+
+  /* Nameplate avatars. */
+  --av-0: #f3d67a;
+  --av-1: #ffc9b6;
+  --av-2: #c3d7ff;
+  --av-3: #dccdff;
+
+  /* --- The app's tokens, mapped onto the palette (docs/08 §6) -------------------------------- */
+  --mj-felt: var(--tray);
+  --mj-felt-edge: var(--bg);
+  --mj-surface: var(--card);
+  --mj-surface-raised: var(--lilac);
+  --mj-line: var(--line);
+  --mj-text: var(--plum);
+  --mj-text-muted: var(--muted);
+  --mj-accent: var(--butter);
+  --mj-accent-ink: var(--face-ink);
+  --mj-ok: var(--jade);
+  --mj-warn: var(--butter);
+  --mj-danger: var(--berry);
 
   /* Tile body — the slab, not the face. */
-  --mj-tile-body: #f2ead6;
-  --mj-tile-body-hi: #fffaf0;
-  --mj-tile-body-lo: #ded3ba;
-  --mj-tile-side: #b9ab8c;
-  --mj-tile-edge: #c8bb9c;
-  --mj-tile-ink: #23201a;
-  --mj-tile-back: #8fae97;
-  --mj-tile-back-hi: #a8c0ae;
-  --mj-tile-back-edge: #4d7259;
+  --mj-tile-body: var(--tile);
+  --mj-tile-side: var(--tile-side);
+  --mj-tile-ink: var(--face-ink);
+  --mj-tile-back: var(--back);
+  --mj-tile-back-2: var(--back-2);
+  --mj-tile-back-edge: var(--back-edge);
 
-  /* Face ink that is not a theming decision: a red five is red in every theme. */
+  /* Face ink that is not a look decision: a red five is red on every tile. */
   --mj-face-red: #c0392b;
   --mj-face-green: #1e7a44;
   --mj-face-blue: #1f4e79;
 
-  /* Optional suit tinting (off by default). Default to the plain ink so the token always resolves. */
-  --mj-ink-man: #23201a;
+  /* Optional suit tinting (off by default). */
+  --mj-ink-man: #2d2a4a;
   --mj-ink-pin: #1f4e79;
   --mj-ink-sou: #1e7a44;
 
@@ -53,51 +140,18 @@
   --mj-hc-sou: #14522f;
   --mj-hc-honor: #1a1a1a;
 
-  --mj-riichi-stick: #f5f2e8;
-  --mj-riichi-accent: #ff8a4c;
-  --mj-turn-ring: #f0c463;
-}
+  --mj-riichi-stick: var(--tile);
+  --mj-riichi-accent: var(--riichi);
+  --mj-turn-ring: var(--butter);
 
-.theme-dark {
-  --mj-felt: #14161a;
-  --mj-felt-edge: #0b0c0f;
-  --mj-surface: #1f2229;
-  --mj-surface-raised: #2b2f39;
-  --mj-line: #737e98;
-  --mj-text: #eceef2;
-  --mj-text-muted: #c3cad8;
-  --mj-accent: #f0c463;
-  --mj-accent-ink: #23190a;
-  --mj-ok: #8ee0a5;
-  --mj-warn: #f0c463;
-  --mj-danger: #ff9a9a;
+  /* Mochi's springs (docs/08 §4). */
+  --spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+  --spring-soft: cubic-bezier(0.3, 1.4, 0.5, 1);
 
-  --mj-tile-body: #e6e2d8;
-  --mj-tile-body-hi: #f6f4ee;
-  --mj-tile-body-lo: #cbc6b8;
-  --mj-tile-side: #9a9483;
-  --mj-tile-edge: #b0aa9a;
-  --mj-tile-ink: #1b1b1e;
-  --mj-tile-back: #636f90;
-  --mj-tile-back-hi: #78859f;
-  --mj-tile-back-edge: #39415a;
+  --font:
+    'M PLUS Rounded 1c', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
 
-  --mj-face-red: #c0392b;
-  --mj-face-green: #1e7a44;
-  --mj-face-blue: #1f4e79;
-
-  --mj-ink-man: #1b1b1e;
-  --mj-ink-pin: #1f4e79;
-  --mj-ink-sou: #1e7a44;
-
-  --mj-hc-man: #141414;
-  --mj-hc-pin: #163c5e;
-  --mj-hc-sou: #14522f;
-  --mj-hc-honor: #141414;
-
-  --mj-riichi-stick: #f5f2e8;
-  --mj-riichi-accent: #ff8a4c;
-  --mj-turn-ring: #f0c463;
+  color-scheme: dark;
 }
 
 * {
@@ -111,46 +165,70 @@ body {
 
 body {
   margin: 0;
-  background: var(--mj-felt);
-  color: var(--mj-text);
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    'Helvetica Neue',
-    sans-serif;
-  line-height: 1.5;
+  background: radial-gradient(1100px 760px at 50% 42%, var(--glow), var(--bg) 70%) var(--bg);
+  background-attachment: fixed;
+  color: var(--plum);
+  font: 500 15px/1.6 var(--font);
   -webkit-font-smoothing: antialiased;
 }
 
+/* Form controls do not inherit the font by default; the rounded face is for everything (A23). */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 :focus-visible {
-  outline: 2px solid var(--mj-accent);
-  outline-offset: 2px;
+  outline: 3px solid var(--plum);
+  outline-offset: 3px;
 }
 
 /*
- * The plain pages: home, the screens still to be built, not found. Global because they share it
- * and a component stylesheet each would be the same rules three times over.
+ * Reduced motion: the operating system's setting, or the app's own (`SettingsService` writes
+ * `data-motion="reduce"` on the root when it is on). Every press spring and hover lift is a CSS
+ * transition, so this is the one switch that turns all of them off; the state still applies.
+ */
+:root[data-motion='reduce'] *,
+:root[data-motion='reduce'] *::before,
+:root[data-motion='reduce'] *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) *,
+  :root:not([data-motion='full']) *::before,
+  :root:not([data-motion='full']) *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/*
+ * The plain pages: home, settings, the screens still to be built, not found. Global because they
+ * share it and a component stylesheet each would be the same rules three times over.
  */
 .mj-page {
-  max-width: 42rem;
+  max-width: 44rem;
   margin: 0 auto;
-  padding: 3rem 1.25rem 4rem;
+  padding: 2.5rem 1.25rem 4rem;
   display: grid;
-  gap: 1.5rem;
+  gap: 1.25rem;
 }
 
 .mj-page h1 {
   margin: 0;
-  font-size: clamp(1.8rem, 6vw, 2.6rem);
-  letter-spacing: -0.02em;
+  font-size: clamp(1.9rem, 6vw, 2.6rem);
+  font-weight: 800;
   line-height: 1.15;
 }
 
 .mj-page h2 {
   margin: 0;
   font-size: 1.1rem;
+  font-weight: 800;
 }
 
 .mj-page p {
@@ -158,35 +236,77 @@ body {
 }
 
 .mj-page .lede {
-  color: var(--mj-text-muted);
+  color: var(--muted);
 }
 
+.mj-page a:not(.mj-button) {
+  color: var(--plum);
+  text-underline-offset: 3px;
+}
+
+/* A raised Mochi card: radius 26, sitting on a solid edge. */
+.mj-card {
+  padding: 1.15rem 1.25rem;
+  border-radius: 26px;
+  background: var(--card);
+  box-shadow: 0 5px 0 var(--lift);
+}
+
+/*
+ * Pill buttons. Raised on a solid edge; hover lifts 2 units, a press sinks onto the edge and
+ * squashes to 97% (docs/08 §4). A transition, not an animation: it never delays the click, and a
+ * second press simply retargets it.
+ */
 .mj-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0.55rem 1.2rem;
-  border-radius: 10px;
-  border: 1px solid var(--mj-line);
-  background: var(--mj-surface);
-  color: var(--mj-text);
-  font: inherit;
-  font-weight: 600;
+  gap: 0.5rem;
+  min-height: 46px;
+  padding: 0 1.3rem;
+  border-radius: 999px;
+  border: 0;
+  background: var(--lilac);
+  color: var(--plum);
+  font: 800 15px/1 var(--font);
   text-decoration: none;
   cursor: pointer;
+  box-shadow: 0 4px 0 var(--btn-edge);
+  transition: transform 140ms var(--spring);
 }
 
 .mj-button:hover {
-  background: var(--mj-surface-raised);
+  transform: translateY(-2px);
+}
+
+.mj-button:active {
+  transform: translateY(2px) scale(0.97);
+  box-shadow: 0 1px 0 var(--btn-edge);
 }
 
 .mj-button.primary {
-  background: var(--mj-accent);
-  border-color: transparent;
-  color: var(--mj-accent-ink);
+  background: var(--go);
+  color: var(--go-ink);
+  box-shadow: 0 4px 0 var(--go-edge);
 }
 
-.mj-button.primary:hover {
-  filter: brightness(1.06);
+.mj-button.primary:active {
+  box-shadow: 0 1px 0 var(--go-edge);
+}
+
+.mj-button.danger {
+  background: var(--berry);
+  color: var(--face-ink);
+  box-shadow: 0 4px 0 var(--berry-soft);
+}
+
+.mj-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
