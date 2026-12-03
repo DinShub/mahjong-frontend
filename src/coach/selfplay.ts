@@ -63,6 +63,24 @@ export interface SelfPlayDecision {
   handIndex: number;
   /** Actions applied in this hand before this decision. */
   step: number;
+  /**
+   * Actions applied in the whole game before this decision. With the seed and the seat it names
+   * the decision exactly: replaying the seed reaches the same state at the same count (M3.1).
+   */
+  actionIndex: number;
+}
+
+/** One action just applied, with the state after it. */
+export interface SelfPlayApplied {
+  /** The live state, after the action. Read it now. */
+  state: GameState;
+  seat: Seat;
+  action: EngineAction;
+  /** Actions applied in the whole game so far, this one included. */
+  actionIndex: number;
+  handIndex: number;
+  /** Any seat's view of the state as it is now, with no prompt. */
+  viewOf(seat: Seat): PlayerView;
 }
 
 export interface SelfPlayOptions {
@@ -72,8 +90,16 @@ export interface SelfPlayOptions {
   /** Stop after this many hands, mid-game if need be. Default: play the game out. */
   maxHands?: number;
   onDecision?: (decision: SelfPlayDecision) => void;
+  /** Called after every action the engine applies (draws included). */
+  onApplied?: (applied: SelfPlayApplied) => void;
   /** Called at every hand's end with the state, while it still holds the outcome. */
   onHandEnd?: (state: GameState) => void;
+  /**
+   * Asked before every round of prompts and after every decision and action: `true` stops the
+   * game where it is. The drill generator stops once it has its problems, and rebuilding a
+   * problem stops at the decision it names.
+   */
+  until?: () => boolean;
 }
 
 export interface SelfPlayResult {
@@ -81,6 +107,8 @@ export interface SelfPlayResult {
   decisions: number;
   actions: number;
   gameOver: boolean;
+  /** `until` ended the run. */
+  stopped: boolean;
 }
 
 const MAX_ACTIONS_PER_HAND = 1_000;
@@ -114,14 +142,29 @@ function* playHands(options: SelfPlayOptions, result: SelfPlayResult): Generator
   let step = 0;
   let seq = 0;
   let promptCounter = 0;
+  const stopNow = (): boolean => {
+    if (options.until?.() !== true) return false;
+    result.stopped = true;
+    return true;
+  };
 
   const apply = (seat: Seat, action: EngineAction): void => {
     seq += applyAction(state, seat, action).length;
     result.actions++;
     step++;
+    options.onApplied?.({
+      state,
+      seat,
+      action,
+      actionIndex: result.actions,
+      handIndex: state.handIndex,
+      viewOf: (viewer) =>
+        buildPlayerView(state, viewer, { tableId: 'selfplay', seq, players, prompt: null }),
+    });
   };
 
   for (;;) {
+    if (stopNow()) return;
     if (state.phase === 'hand-end' || state.phase === 'game-end') {
       options.onHandEnd?.(state);
       result.hands++;
@@ -144,6 +187,7 @@ function* playHands(options: SelfPlayOptions, result: SelfPlayResult): Generator
       apply(state.turn, { type: 'draw' });
       continue;
     }
+    const actionIndex = result.actions;
 
     const seats = SEATS.filter((seat) => legalActions(state, seat).length > 0);
     if (seats.length === 0) throw new SelfPlayError(`Nobody can act in phase ${state.phase}`);
@@ -173,7 +217,9 @@ function* playHands(options: SelfPlayOptions, result: SelfPlayResult): Generator
         chosen: decided,
         handIndex: state.handIndex,
         step,
+        actionIndex,
       });
+      if (stopNow()) return;
     }
 
     for (const seat of seats) {
@@ -184,12 +230,13 @@ function* playHands(options: SelfPlayOptions, result: SelfPlayResult): Generator
       if (resolved === null)
         throw new SelfPlayError(`Seat ${String(seat)} chose something not offered`);
       apply(seat, resolved);
+      if (stopNow()) return;
     }
   }
 }
 
 function emptyResult(): SelfPlayResult {
-  return { hands: 0, decisions: 0, actions: 0, gameOver: false };
+  return { hands: 0, decisions: 0, actions: 0, gameOver: false, stopped: false };
 }
 
 /** Play one seeded bot game (or its first `maxHands` hands), start to finish, synchronously. */
@@ -208,7 +255,11 @@ export function selfPlay(options: SelfPlayOptions): SelfPlayResult {
  * A worker that must stay answerable while it plays (M3.1's generator), and a vitest worker, which
  * has to answer its runner's RPC, cannot go a whole game without a macrotask: on a slow CI runner
  * under coverage a few hands take long enough that vitest reports "Timeout calling onTaskUpdate"
- * (the bot harness met the same thing in S03). One `setTimeout(0)` per hand costs about a millisecond.
+ * (the bot harness met the same thing in S03).
+ *
+ * **[S05]** The turn is a message, not `setTimeout(0)`: a browser clamps a timer set from inside a
+ * timer to at least 4 ms once they nest five deep — workers too — and a hand of self-play is only a
+ * few milliseconds of work, so the clamp was a third of a drill session's first problem (AC-D4).
  */
 export async function selfPlayAsync(options: SelfPlayOptions): Promise<SelfPlayResult> {
   const result = emptyResult();
@@ -217,9 +268,29 @@ export async function selfPlayAsync(options: SelfPlayOptions): Promise<SelfPlayR
   return result;
 }
 
-/** Let timers and messages run before carrying on. */
+/**
+ * Let timers and messages run before carrying on: one macrotask turn, through a `MessageChannel`
+ * where there is one (every browser, worker and Node from 15), so no timer clamp applies.
+ */
 export function yieldToEventLoop(): Promise<void> {
   return new Promise((resolve) => {
-    setTimeout(resolve, 0);
+    // The coach is pure TypeScript with no DOM types: the one global it uses is named here.
+    const Channel = (globalThis as { MessageChannel?: new () => MessagePair }).MessageChannel;
+    if (Channel === undefined) {
+      setTimeout(resolve, 0);
+      return;
+    }
+    const channel = new Channel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(null);
   });
+}
+
+/** The part of a `MessageChannel` that {@link yieldToEventLoop} uses. */
+interface MessagePair {
+  port1: { onmessage: (() => void) | null; close(): void };
+  port2: { postMessage(message: unknown): void };
 }

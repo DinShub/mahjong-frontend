@@ -16,6 +16,21 @@ import type { CoachRequest } from '@coach/protocol.js';
 
 const handlers = createCoachHandlers({ now: () => performance.now() });
 
+// Each response goes out when its request settles: a drill run plays hand by hand, and a grade
+// asked for meanwhile is answered between two hands rather than after the run (S05).
+//
+// A result that cannot be sent (one the structured clone refuses) is answered with an error for
+// the same id, so the call that asked for it fails instead of waiting for ever.
 addEventListener('message', (event: MessageEvent<CoachRequest>) => {
-  postMessage(handleCoachRequest(handlers, event.data));
+  void handleCoachRequest(handlers, event.data).then((response) => {
+    try {
+      postMessage(response);
+    } catch (error) {
+      postMessage({
+        id: response.id,
+        ok: false,
+        error: `The coach could not send its answer: ${String(error)}`,
+      });
+    }
+  });
 });

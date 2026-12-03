@@ -134,6 +134,15 @@ export function analyzeScoring(view: PlayerView, win: WinSpec): ScoringTable {
   };
 }
 
+/**
+ * A yaku as the coach's sentences name it: its id read as words, `yakuhai_chun` → `chun`,
+ * `menzen_tsumo` → `menzen tsumo`. The coach is pure and does not know the learner's naming
+ * preference (romaji, kanji or English); the screens that do name yaku by it. An id is never shown.
+ */
+export function yakuLabel(id: YakuId): string {
+  return id.replace(/^yakuhai_/, '').replace(/_/g, ' ');
+}
+
 /** The yaku a hand is scored with: its yakuman if it has any, else its ordinary yaku. */
 export function yakuIdsOf(table: ScoringTable): YakuId[] {
   return table.yakuman.length > 0 ? [...table.yakuman] : table.yaku.map((y) => y.name);
@@ -186,8 +195,12 @@ export function gradeScoring(table: ScoringTable, chosen: ScoringAnswer): Scorin
     const missed = [...want].filter((id) => !got.has(id));
     const extra = [...got].filter((id) => !want.has(id));
     yaku = missed.length === 0 && extra.length === 0;
-    if (missed.length > 0) reasons.push(`yaku: missed ${missed.join(', ')}`);
-    if (extra.length > 0) reasons.push(`yaku: ${extra.join(', ')} does not apply`);
+    if (missed.length > 0) reasons.push(`yaku: missed ${missed.map(yakuLabel).join(', ')}`);
+    if (extra.length > 0) {
+      reasons.push(
+        `yaku: ${extra.map(yakuLabel).join(', ')} ${extra.length > 1 ? 'do' : 'does'} not apply`,
+      );
+    }
   }
 
   let han: boolean | null = null;

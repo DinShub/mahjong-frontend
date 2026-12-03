@@ -5,10 +5,12 @@ import { parseHand } from '../notation.js';
 import { countsOfKinds, countsTotal, toCounts } from './counts.js';
 import type { TileCounts } from './counts.js';
 import {
+  SHANTEN_CACHE_LIMIT,
   chiitoiShanten,
   kokushiShanten,
   shanten,
   shantenBreakdown,
+  shantenCacheSize,
   standardShanten,
 } from './shanten.js';
 import { isComplete, waits } from './waits.js';
@@ -254,8 +256,175 @@ describe('shanten properties', () => {
     const counts = countsOfKinds([0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 27, 27]);
     const before = Uint8Array.from(counts);
     standardShanten(counts);
+    shanten(counts);
     waits(counts);
     expect(Array.from(counts)).toEqual(Array.from(before));
     expect(countsTotal(counts)).toBe(13);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// [S05] Shanten one suit at a time
+// ---------------------------------------------------------------------------
+
+/**
+ * The standard search as it was before S05: every block split of the whole hand, nothing cut,
+ * nothing remembered. The per-suit computation must give the same number on every hand, open or
+ * closed, over all 34 kinds.
+ */
+function wholeHandStandardShanten(counts: TileCounts, meldCount = 0): number {
+  const work = Uint8Array.from(counts);
+  let best = 99;
+  const search = (from: number, sets: number, twoTile: number, pairs: number): void => {
+    let i = from;
+    while (i < 34 && work[i] === 0) i++;
+    if (i >= 34 || sets + twoTile >= 5) {
+      let value = 8 - 2 * sets - twoTile;
+      if (sets + twoTile === 5 && pairs === 0) value += 1;
+      if (value < best) best = value;
+      return;
+    }
+    const suited = i < 27;
+    const rank = i % 9;
+    if (work[i]! >= 3 && sets < 4) {
+      work[i]! -= 3;
+      search(i, sets + 1, twoTile, pairs);
+      work[i]! += 3;
+    }
+    if (suited && rank <= 6 && work[i + 1]! > 0 && work[i + 2]! > 0 && sets < 4) {
+      work[i]!--;
+      work[i + 1]!--;
+      work[i + 2]!--;
+      search(i, sets + 1, twoTile, pairs);
+      work[i]!++;
+      work[i + 1]!++;
+      work[i + 2]!++;
+    }
+    if (work[i]! >= 2) {
+      work[i]! -= 2;
+      search(i, sets, twoTile + 1, pairs + 1);
+      work[i]! += 2;
+    }
+    if (suited && rank <= 7 && work[i + 1]! > 0) {
+      work[i]!--;
+      work[i + 1]!--;
+      search(i, sets, twoTile + 1, pairs);
+      work[i]!++;
+      work[i + 1]!++;
+    }
+    if (suited && rank <= 6 && work[i + 2]! > 0) {
+      work[i]!--;
+      work[i + 2]!--;
+      search(i, sets, twoTile + 1, pairs);
+      work[i]!++;
+      work[i + 2]!++;
+    }
+    const held = work[i]!;
+    work[i] = 0;
+    search(i + 1, sets, twoTile, pairs);
+    work[i] = held;
+  };
+  search(0, meldCount, 0, 0);
+  return best;
+}
+
+/** A random hand from the first `kinds` kinds, at most `cap` of each. */
+function randomOver(
+  rng: ReturnType<typeof prng>,
+  size: number,
+  kinds: number,
+  cap = 4,
+): TileCounts {
+  const counts = new Uint8Array(34);
+  let placed = 0;
+  while (placed < size) {
+    const kind = rng.nextBelow(kinds);
+    if (counts[kind]! >= cap) continue;
+    counts[kind]!++;
+    placed++;
+  }
+  return counts;
+}
+
+describe('standard shanten one suit at a time (S05)', () => {
+  it('matches the whole-hand search on random hands, closed and open', () => {
+    const rng = prng('shanten-per-suit');
+    for (let melds = 0; melds <= 4; melds++) {
+      for (const extra of [1, 2]) {
+        const size = 12 - 3 * melds + extra;
+        for (let n = 0; n < 400; n++) {
+          // A third from one suit, where block splits are the most tangled.
+          const hand = randomOver(rng, size, n % 3 === 0 ? 9 : 34);
+          expect({ melds, size, n, value: standardShanten(hand, melds) }).toEqual({
+            melds,
+            size,
+            n,
+            value: wholeHandStandardShanten(hand, melds),
+          });
+        }
+      }
+    }
+  });
+
+  it('matches it with a fifth copy (what waits() asks of a karaten hand) and on odd sizes', () => {
+    const rng = prng('shanten-odd');
+    for (let n = 0; n < 600; n++) {
+      const hand = randomOver(rng, 1 + (n % 17), n % 2 === 0 ? 9 : 34, 5);
+      const melds = n % 5;
+      expect(standardShanten(hand, melds)).toBe(wholeHandStandardShanten(hand, melds));
+    }
+  });
+
+  it('matches it on the hard shapes', () => {
+    for (const notation of [
+      '1112345678999m',
+      '11123456789999m',
+      '2223334445556m',
+      '1122334455667m',
+      '147m258p369s1234z',
+      '123m456m789m12p45s',
+      '11112222333344z',
+    ]) {
+      const counts = handCounts(notation);
+      expect(standardShanten(counts)).toBe(wholeHandStandardShanten(counts));
+    }
+  });
+
+  it('gives the same answer from a warm cache, and for an equal hand in another array', () => {
+    const rng = prng('shanten-cache');
+    for (let n = 0; n < 200; n++) {
+      const hand = randomOver(rng, 13, 34);
+      const melds = n % 2;
+      const first = shanten(hand, melds);
+      expect(shanten(hand, melds)).toBe(first);
+      expect(shanten(Uint8Array.from(hand), melds)).toBe(first);
+    }
+  });
+
+  it('keeps its cache within its bound, and still answers right after it empties', () => {
+    // Every man-suit shape of up to eight tiles: more shapes than the cache holds.
+    const counts = new Uint8Array(34);
+    let asked = 0;
+    const walk = (rank: number, left: number): void => {
+      if (rank === 9) {
+        standardShanten(counts);
+        asked++;
+        expect(shantenCacheSize()).toBeLessThanOrEqual(2 * SHANTEN_CACHE_LIMIT);
+        return;
+      }
+      for (let n = 0; n <= Math.min(4, left); n++) {
+        counts[rank] = n;
+        walk(rank + 1, left - n);
+      }
+      counts[rank] = 0;
+    };
+    walk(0, 8);
+    expect(asked).toBeGreaterThan(SHANTEN_CACHE_LIMIT);
+    // Every shape asked is distinct, so a cache that never emptied would hold them all.
+    expect(shantenCacheSize()).toBeLessThan(asked);
+    for (const notation of ['123m456m789m123p1z', '1112345678999m', '147m258p369s1234z']) {
+      const hand = handCounts(notation);
+      expect(standardShanten(hand)).toBe(wholeHandStandardShanten(hand));
+    }
   });
 });

@@ -1,9 +1,22 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import type { OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { DRILL_TYPES } from '@coach/drill.js';
+import type { DrillType } from '@coach/drill.js';
+import { SNAPSHOT_WINDOW } from '@coach/skill.js';
+import type { SkillLine } from '@coach/skill.js';
+
 import type { GameRecord } from '@core/storage/schema';
 import { StorageService } from '@core/storage/storage.service';
+
+import { DrillService } from '@features/drills/drill.service';
+import {
+  DRILL_BLURBS,
+  DRILL_TITLES,
+  MAX_REVIEW,
+  sessionQuery,
+} from '@features/drills/session-spec';
 
 import { CoachFaceComponent } from '@shared/coach/coach-face.component';
 
@@ -15,12 +28,25 @@ interface Destination {
   testId: string;
 }
 
+/** How many recent games the hub lists. */
+const RECENT_GAMES = 3;
+
+const STATUS_WORDS: Readonly<Record<GameRecord['status'], string>> = {
+  in_progress: 'in progress',
+  finished: 'finished',
+  abandoned: 'abandoned',
+};
+
 /**
- * Home: the practice hub (`SPEC.md` §7.1).
+ * Home: the practice hub (`SPEC.md` §7.1, M3.10, M3.11).
  *
- * **[S02] A first version.** It plays and resumes games and links to every screen; the drill types,
- * the due-for-review count and the skill snapshot arrive with the drills (M3, AC-H1, AC-H2). The
- * screens it links to that are not built yet say so, rather than not being linked.
+ * **Due for review** (the exact count of SRS cards due, and one button that starts a session of
+ * exactly those, AC-H2), **Drills** (each type one tap from a session), **Play a game**, **Recent
+ * games**, and the **skill snapshot** — accuracy per drill type over its last 50 answers.
+ *
+ * Every part has a zero state, because a first visit is all zeros (AC-H1): nothing due says how
+ * cards are made, no games says how to start one, no answers says where they come from. Every
+ * button leads to a screen that works. A browser that refuses IndexedDB gets the same zero hub.
  */
 @Component({
   selector: 'mj-home',
@@ -36,6 +62,53 @@ interface Destination {
           <p class="lede">Riichi practice against three bots, judged by a rules engine.</p>
         </div>
       </header>
+
+      <section class="mj-card due" aria-labelledby="mj-home-due" data-testid="home-due">
+        <h2 id="mj-home-due">Due for review</h2>
+        @if (due() > 0) {
+          <p>
+            <b class="count" data-testid="due-count">{{ due() }}</b>
+            {{ due() === 1 ? 'card is' : 'cards are' }} due: problems you missed, back on their day.
+          </p>
+          <div class="row">
+            <a
+              class="mj-button primary"
+              routerLink="/drills/play"
+              [queryParams]="reviewQuery()"
+              data-testid="review-due"
+              >Review {{ reviewLength() }}</a
+            >
+          </div>
+        } @else {
+          <p data-testid="due-empty">
+            Nothing is due. A wrong drill answer becomes a card, and it comes back here the next
+            day.
+          </p>
+        }
+      </section>
+
+      <section class="mj-card" aria-labelledby="mj-home-drills" data-testid="home-drills">
+        <h2 id="mj-home-drills">Drills</h2>
+        <ul class="types">
+          @for (type of types; track type) {
+            <li>
+              <a
+                routerLink="/drills/play"
+                [queryParams]="drillQuery(type)"
+                [attr.data-testid]="'drill-' + type"
+              >
+                <span class="title">{{ titles[type] }}</span>
+                <span class="blurb">{{ blurbs[type] }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+        <p>
+          <a routerLink="/drills" data-testid="drill-options"
+            >Mixed, harder, from your mistakes or a curated set</a
+          >
+        </p>
+      </section>
 
       <section class="play mj-card" aria-labelledby="mj-home-play">
         <h2 id="mj-home-play">Play a game</h2>
@@ -64,6 +137,51 @@ interface Destination {
           </div>
         }
       </section>
+
+      <div class="pair">
+        <section class="mj-card" aria-labelledby="mj-home-recent" data-testid="home-recent">
+          <h2 id="mj-home-recent">Recent games</h2>
+          @if (recent().length > 0) {
+            <ul class="recent">
+              @for (game of recent(); track game.id) {
+                <li data-testid="recent-game">
+                  <span>{{ date(game.createdAt) }}</span>
+                  <span class="muted">{{ statusOf(game) }} · {{ game.actions.length }} moves</span>
+                </li>
+              }
+            </ul>
+            <p><a routerLink="/games" data-testid="all-games">Every game</a></p>
+          } @else {
+            <p data-testid="recent-empty">No games yet. Play one, and it is listed here.</p>
+          }
+        </section>
+
+        <section class="mj-card" aria-labelledby="mj-home-skill" data-testid="home-skill">
+          <h2 id="mj-home-skill">Skill snapshot</h2>
+          @if (answered() > 0) {
+            <p class="muted">Right answers, over the last {{ window }} of each drill.</p>
+            <ul class="skill">
+              @for (line of skill(); track line.type) {
+                <li [attr.data-testid]="'skill-' + line.type">
+                  <span>{{ titles[line.type] }}</span>
+                  @if (line.accuracy === null) {
+                    <span class="muted">no answers yet</span>
+                  } @else {
+                    <span
+                      ><b>{{ percent(line.accuracy) }}</b>
+                      <span class="muted"> · {{ line.correct }} of {{ line.answered }}</span></span
+                    >
+                  }
+                </li>
+              }
+            </ul>
+          } @else {
+            <p data-testid="skill-empty">
+              No drill answers yet. Answer a few, and your accuracy for each kind shows here.
+            </p>
+          }
+        </section>
+      </div>
 
       <nav aria-label="Everything else">
         <ul class="destinations">
@@ -101,9 +219,10 @@ interface Destination {
       gap: 0.4rem;
     }
 
-    .play {
+    .mj-card {
       display: grid;
       gap: 0.85rem;
+      align-content: start;
     }
 
     .row {
@@ -113,16 +232,34 @@ interface Destination {
       padding-block-end: 4px;
     }
 
-    .destinations {
+    .count {
+      font-size: 1.6rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .types,
+    .destinations,
+    .recent,
+    .skill {
       list-style: none;
       margin: 0;
       padding: 0;
+    }
+
+    .types {
+      display: grid;
+      gap: 0.6rem;
+      grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    }
+
+    .destinations {
       display: grid;
       gap: 0.85rem;
       grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
     }
 
     /* Each destination a small Mochi card that lifts on hover and sinks on press. */
+    .types a,
     .destinations a {
       display: grid;
       gap: 0.2rem;
@@ -136,10 +273,16 @@ interface Destination {
       transition: transform 140ms var(--spring);
     }
 
+    .types a {
+      background: var(--well);
+    }
+
+    .types a:hover,
     .destinations a:hover {
       transform: translateY(-2px);
     }
 
+    .types a:active,
     .destinations a:active {
       transform: translateY(2px) scale(0.98);
       box-shadow: 0 1px 0 var(--lift);
@@ -149,9 +292,34 @@ interface Destination {
       font-weight: 800;
     }
 
-    .blurb {
+    .blurb,
+    .muted {
       color: var(--muted);
       font-size: 0.9rem;
+    }
+
+    .pair {
+      display: grid;
+      gap: 1.25rem;
+      grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    }
+
+    .recent,
+    .skill {
+      display: grid;
+      gap: 0.4rem;
+    }
+
+    .recent li,
+    .skill li {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0 0.75rem;
+    }
+
+    .skill b {
+      font-variant-numeric: tabular-nums;
     }
 
     footer a {
@@ -163,14 +331,37 @@ interface Destination {
 })
 export class HomeComponent implements OnInit {
   private readonly storage = inject(StorageService);
+  private readonly drills = inject(DrillService);
+
+  protected readonly types = DRILL_TYPES;
+  protected readonly titles = DRILL_TITLES;
+  protected readonly blurbs = DRILL_BLURBS;
+  protected readonly window = SNAPSHOT_WINDOW;
 
   protected readonly unfinished = signal<GameRecord | null>(null);
+  protected readonly due = signal(0);
+  protected readonly recent = signal<GameRecord[]>([]);
+  protected readonly skill = signal<SkillLine[]>([]);
+  protected readonly answered = computed(() =>
+    this.skill().reduce((sum, line) => sum + line.answered, 0),
+  );
+
+  /**
+   * The cards due, in one session (AC-H2): all of them, up to the longest review a session takes
+   * (`MAX_REVIEW`, 200). After a long absence that is the 200 that have waited longest; the rest
+   * stay due for the next one.
+   */
+  protected readonly reviewLength = computed(() => Math.min(MAX_REVIEW, Math.max(1, this.due())));
+
+  protected readonly reviewQuery = computed(() =>
+    sessionQuery({ source: 'mistakes', type: 'mixed', length: this.reviewLength() }),
+  );
 
   protected readonly destinations: Destination[] = [
     {
       path: '/drills',
       title: 'Drills',
-      blurb: 'Efficiency, waits, scoring and defense problems.',
+      blurb: 'Every drill option: sources, difficulty, length.',
       testId: 'to-drills',
     },
     { path: '/games', title: 'Games', blurb: 'Every game you have played.', testId: 'to-games' },
@@ -189,12 +380,59 @@ export class HomeComponent implements OnInit {
   ];
 
   ngOnInit(): void {
-    // A browser with no IndexedDB still gets a working hub: it simply has nothing to resume.
+    // Each part reads on its own and fails on its own: a browser with no IndexedDB still gets a
+    // working hub, all zero states.
     this.storage
       .unfinishedGame()
       .then((game) => {
         this.unfinished.set(game ?? null);
       })
       .catch(() => undefined);
+    this.storage
+      .listGames()
+      .then((games) => {
+        this.recent.set(games.slice(0, RECENT_GAMES));
+      })
+      .catch(() => undefined);
+    this.drills
+      .due()
+      .then((cards) => {
+        this.due.set(cards.length);
+      })
+      .catch(() => undefined);
+    this.drills
+      .snapshot()
+      .then((lines) => {
+        this.skill.set(lines);
+      })
+      .catch(() => undefined);
+  }
+
+  /** A generated session of one type, at the default difficulty and length. */
+  protected drillQuery(type: DrillType): Record<string, string> {
+    return sessionQuery({
+      source: 'generated',
+      type,
+      difficulty: 'normal',
+      length: 10,
+      seed: null,
+    });
+  }
+
+  protected percent(accuracy: number): string {
+    return `${String(Math.round(accuracy * 100))}%`;
+  }
+
+  protected date(at: number): string {
+    return new Date(at).toLocaleDateString(undefined, {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  protected statusOf(game: GameRecord): string {
+    return STATUS_WORDS[game.status];
   }
 }

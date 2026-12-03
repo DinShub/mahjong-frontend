@@ -28,13 +28,16 @@ export const routes: Routes = [
   {
     path: 'drills',
     title: 'Drills · Mahjong Trainer',
-    loadComponent: placeholder,
-    data: {
-      title: 'Drills',
-      blurb:
-        'Short problems with instant feedback: discard efficiency, waits, scoring and defense, generated, from your own mistakes, or from curated sets.',
-      milestone: 'M3',
-    },
+    loadComponent: () =>
+      import('@features/drills/drill-setup.component').then((m) => m.DrillSetupComponent),
+  },
+  {
+    // The session's whole definition is its query (`drills/session-spec.ts`), so a reload, a back
+    // navigation or a shared link lands on the same problems (AC-D3).
+    path: 'drills/play',
+    title: 'Drill · Mahjong Trainer',
+    loadComponent: () =>
+      import('@features/drills/drill-session.component').then((m) => m.DrillSessionComponent),
   },
   {
     path: 'review/:id',

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
-import { createCoachHandlers, handleCoachRequest } from '@coach/protocol.js';
+import { COACH_API_VERSION, createCoachHandlers, handleCoachRequest } from '@coach/protocol.js';
 import type { CoachRequest, CoachResponse } from '@coach/protocol.js';
 
 import { COACH_WORKER_FACTORY, CoachService } from './coach.service';
@@ -17,8 +17,7 @@ class FakeWorker implements CoachWorkerLike {
 
   postMessage(message: CoachRequest): void {
     if (this.silent) return;
-    const response = handleCoachRequest(this.handlers, structuredClone(message));
-    queueMicrotask(() =>
+    void handleCoachRequest(this.handlers, structuredClone(message)).then((response) =>
       this.onmessage?.({ data: structuredClone(response) } as MessageEvent<CoachResponse>),
     );
   }
@@ -54,8 +53,8 @@ describe('CoachService', () => {
   });
 
   it('round-trips a call through the worker, reusing one worker', async () => {
-    await expect(service.call('ping', {})).resolves.toEqual({ version: 1 });
-    await expect(service.call('ping', {})).resolves.toEqual({ version: 1 });
+    await expect(service.call('ping', {})).resolves.toEqual({ version: COACH_API_VERSION });
+    await expect(service.call('ping', {})).resolves.toEqual({ version: COACH_API_VERSION });
     expect(made).toHaveLength(1);
   });
 
@@ -66,7 +65,7 @@ describe('CoachService', () => {
     made[0]!.onerror?.({ message: 'boom' } as ErrorEvent);
     await expect(pending).rejects.toThrow('The coach worker failed: boom');
     expect(made[0]!.terminated).toBe(true);
-    await expect(service.call('ping', {})).resolves.toEqual({ version: 1 });
+    await expect(service.call('ping', {})).resolves.toEqual({ version: COACH_API_VERSION });
     expect(made).toHaveLength(2);
   });
 
@@ -87,7 +86,7 @@ describe('CoachService', () => {
     made[0]!.onmessageerror?.({} as MessageEvent);
     await expect(pending).rejects.toThrow('could not be read');
     expect(made[0]!.terminated).toBe(true);
-    await expect(service.call('ping', {})).resolves.toEqual({ version: 1 });
+    await expect(service.call('ping', {})).resolves.toEqual({ version: COACH_API_VERSION });
   });
 
   it('dispose stops the worker', async () => {

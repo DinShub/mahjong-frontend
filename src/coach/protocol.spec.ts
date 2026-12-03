@@ -8,7 +8,7 @@ import type { MessagePort } from 'node:worker_threads';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { CoachClient, CoachError } from './client.js';
-import { createCoachHandlers, handleCoachRequest } from './protocol.js';
+import { COACH_API_VERSION, createCoachHandlers, handleCoachRequest } from './protocol.js';
 import type { CoachRequest, CoachResponse } from './protocol.js';
 import { viewOf } from './testkit.js';
 
@@ -20,7 +20,9 @@ function connected(): CoachClient {
   ports.push(port1, port2);
   const handlers = createCoachHandlers({ now: () => performance.now() });
   port2.on('message', (request: CoachRequest) => {
-    port2.postMessage(handleCoachRequest(handlers, request));
+    void handleCoachRequest(handlers, request).then((response) => {
+      port2.postMessage(response);
+    });
   });
   return new CoachClient({
     send: (request) => {
@@ -40,7 +42,7 @@ afterEach(() => {
 
 describe('coach worker API', () => {
   it('answers a ping with its version', async () => {
-    await expect(connected().call('ping', {})).resolves.toEqual({ version: 1 });
+    await expect(connected().call('ping', {})).resolves.toEqual({ version: COACH_API_VERSION });
   });
 
   it('returns a verdict for a game decision, intact through the structured clone', async () => {
@@ -76,8 +78,46 @@ describe('coach worker API', () => {
     ]);
     expect(waits.waits.map((w) => w.tile)).toEqual(['1m', '4m']);
     expect(text).toContain('That is right.');
-    expect(ping.version).toBe(1);
+    expect(ping.version).toBe(COACH_API_VERSION);
     expect(client.inFlight).toBe(0);
+  });
+
+  it('M3: generates drills, rebuilds one by its ID, and grades an answer, all over the channel', async () => {
+    const client = connected();
+    const [problem] = await client.call('generate', {
+      seed: 'protocol',
+      type: 'efficiency',
+      difficulty: 'normal',
+      count: 1,
+    });
+    expect(problem).toMatchObject({ type: 'efficiency', difficulty: 'normal' });
+    await expect(client.call('problem', { id: problem!.id })).resolves.toEqual(problem);
+    const result = await client.call('grade', {
+      question: problem!,
+      answer: { type: 'efficiency', tile: problem!.position.drawn! },
+    });
+    expect(result.type).toBe('efficiency');
+    expect(result.verdict).toMatchObject({ kind: 'efficiency', chosen: problem!.position.drawn });
+    await expect(client.call('problem', { id: 'not an id' })).rejects.toThrow(/SyntaxError/);
+  });
+
+  it('a grade asked for during a run is answered before the run ends', async () => {
+    const client = connected();
+    const order: string[] = [];
+    const run = client
+      .call('generate', {
+        seed: 'protocol-busy',
+        type: 'efficiency',
+        difficulty: 'normal',
+        count: 3,
+      })
+      .then(() => order.push('generate'));
+    const view = viewOf({ hand: '1234m456p789s111z' });
+    const grade = client
+      .call('waits', { view, answer: ['1m', '4m'] })
+      .then(() => order.push('grade'));
+    await Promise.all([run, grade]);
+    expect(order).toEqual(['grade', 'generate']);
   });
 
   it('reports an analyzer’s error as a rejection naming it, and keeps serving', async () => {
@@ -86,12 +126,12 @@ describe('coach worker API', () => {
     await expect(client.call('analyzeEfficiency', { view: notDiscarding })).rejects.toThrow(
       /RangeError: Efficiency needs a hand about to discard/,
     );
-    await expect(client.call('ping', {})).resolves.toEqual({ version: 1 });
+    await expect(client.call('ping', {})).resolves.toEqual({ version: COACH_API_VERSION });
   });
 
-  it('refuses an unknown method', () => {
+  it('refuses an unknown method', async () => {
     const handlers = createCoachHandlers({ now: () => 0 });
-    const response = handleCoachRequest(handlers, {
+    const response = await handleCoachRequest(handlers, {
       id: 7,
       method: 'nope' as 'ping',
       params: {},
@@ -128,9 +168,9 @@ describe('coach worker API', () => {
     expect(client.inFlight).toBe(0);
   });
 
-  it('explaining a verdict kind it does not know is an error, not an empty success (R9)', () => {
+  it('explaining a verdict kind it does not know is an error, not an empty success (R9)', async () => {
     const handlers = createCoachHandlers({ now: () => 0 });
-    const response = handleCoachRequest(handlers, {
+    const response = await handleCoachRequest(handlers, {
       id: 1,
       method: 'explain',
       params: { verdict: { kind: 'nope', basis: 'exact', grade: 'best', reasons: [] } as never },

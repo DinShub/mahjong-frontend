@@ -1,0 +1,195 @@
+{
+  "format": "mahjong-trainer-set",
+  "version": 1,
+  "id": "fu-counting",
+  "title": "Fu counting",
+  "description": "Hands under mangan, where every fu can change the payment: waits, value pairs, kans, open hands and seven pairs.",
+  "items": [
+    {
+      "id": "closed-ron-kanchan",
+      "type": "scoring",
+      "title": "Riichi, ron on a kanchan",
+      "note": "Closed ron, a middle wait, and look at the pair.",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 1,
+        "honba": 0,
+        "riichiSticks": 1,
+        "dealer": 0,
+        "seat": 1,
+        "hand": "13m456p234789s55z",
+        "drawn": null,
+        "doraIndicators": ["1z"],
+        "wallRemaining": 40,
+        "seats": [
+          { "melds": "", "pond": "9m 4z 1p 7z", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "1z 9p 6z 8mr", "riichi": true, "ippatsu": false, "score": 24000 },
+          { "melds": "", "pond": "3z 1s 9s'", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "2z 8p 5p 2m", "riichi": false, "ippatsu": false, "score": 25000 }
+        ],
+        "win": { "tile": "2m", "tsumo": false, "riichi": "riichi", "uraIndicators": ["9p"] }
+      }
+    },
+    {
+      "id": "open-no-fu",
+      "type": "scoring",
+      "title": "Open, all runs, two-sided wait",
+      "note": "An open hand that would count to the bare 20.",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 2,
+        "honba": 0,
+        "riichiSticks": 0,
+        "dealer": 1,
+        "seat": 1,
+        "hand": "234p567p34s88s",
+        "drawn": null,
+        "doraIndicators": ["9m"],
+        "wallRemaining": 45,
+        "seats": [
+          {
+            "melds": "",
+            "pond": "1z 9p 3m>1 4z",
+            "riichi": false,
+            "ippatsu": false,
+            "score": 25000
+          },
+          {
+            "melds": "[chi:3*45m@0]",
+            "pond": "2z 1s 7z",
+            "riichi": false,
+            "ippatsu": false,
+            "score": 25000
+          },
+          { "melds": "", "pond": "6z 9s 1m", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "3z 8p 5s", "riichi": false, "ippatsu": false, "score": 25000 }
+        ],
+        "win": { "tile": "5s", "tsumo": false, "riichi": "none", "uraIndicators": [] }
+      }
+    },
+    {
+      "id": "pinfu-tsumo",
+      "type": "scoring",
+      "title": "Pinfu by tsumo",
+      "note": "Pinfu and self-draw together: does the tsumo add any fu?",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 3,
+        "honba": 0,
+        "riichiSticks": 0,
+        "dealer": 2,
+        "seat": 1,
+        "hand": "234m45699p23678s",
+        "drawn": null,
+        "doraIndicators": ["7z"],
+        "wallRemaining": 33,
+        "seats": [
+          { "melds": "", "pond": "1z 9m 4z 8p", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "2z 1p 7z 9s", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "6z 1s 3z", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "5z 9p 1m", "riichi": false, "ippatsu": false, "score": 25000 }
+        ],
+        "win": { "tile": "4s", "tsumo": true, "riichi": "none", "uraIndicators": [] }
+      }
+    },
+    {
+      "id": "seven-pairs",
+      "type": "scoring",
+      "title": "Seven pairs",
+      "note": "Seven pairs has a fu count of its own.",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 1,
+        "honba": 0,
+        "riichiSticks": 0,
+        "dealer": 0,
+        "seat": 1,
+        "hand": "1199m2255p3377s4z",
+        "drawn": null,
+        "doraIndicators": ["2z"],
+        "wallRemaining": 36,
+        "seats": [
+          { "melds": "", "pond": "6z 8m 1p", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "5z 6p 8s", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "1z 9s 4z", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "3z 2m 9p", "riichi": false, "ippatsu": false, "score": 25000 }
+        ],
+        "win": { "tile": "4z", "tsumo": false, "riichi": "none", "uraIndicators": [] }
+      }
+    },
+    {
+      "id": "terminal-ankan",
+      "type": "scoring",
+      "title": "A closed kan of terminals",
+      "note": "Riichi with a concealed kan, won by tsumo. The kan is worth a lot of fu.",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 2,
+        "honba": 0,
+        "riichiSticks": 1,
+        "dealer": 1,
+        "seat": 0,
+        "hand": "12399m45678p",
+        "drawn": null,
+        "doraIndicators": ["6z", "1p"],
+        "wallRemaining": 28,
+        "seats": [
+          {
+            "melds": "<9999s>",
+            "pond": "1z 4z 2s 7zr 3s'",
+            "riichi": true,
+            "ippatsu": false,
+            "score": 24000
+          },
+          { "melds": "", "pond": "2z 8m 5z", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "3z 1s 9m", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "6z 8s 1m", "riichi": false, "ippatsu": false, "score": 25000 }
+        ],
+        "win": { "tile": "9p", "tsumo": true, "riichi": "riichi", "uraIndicators": ["3z", "1s"] }
+      }
+    },
+    {
+      "id": "pon-and-shanpon",
+      "type": "scoring",
+      "title": "A dragon pon, then ron on a pair",
+      "note": "A triplet finished by somebody else's discard: closed or open, for fu?",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 1,
+        "honba": 0,
+        "riichiSticks": 0,
+        "dealer": 0,
+        "seat": 1,
+        "hand": "456m22p345s88s",
+        "drawn": null,
+        "doraIndicators": ["9p"],
+        "wallRemaining": 42,
+        "seats": [
+          {
+            "melds": "",
+            "pond": "1z 9m 7z>1 4z",
+            "riichi": false,
+            "ippatsu": false,
+            "score": 25000
+          },
+          {
+            "melds": "[pon:7*77z@0]",
+            "pond": "2z 1p 9s",
+            "riichi": false,
+            "ippatsu": false,
+            "score": 25000
+          },
+          { "melds": "", "pond": "3z 1s 6z 8s", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "5z 9p 2m", "riichi": false, "ippatsu": false, "score": 25000 }
+        ],
+        "win": { "tile": "8s", "tsumo": false, "riichi": "none", "uraIndicators": [] }
+      }
+    }
+  ]
+}

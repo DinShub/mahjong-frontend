@@ -25,6 +25,10 @@ import { answerPrompts, awaitPrompt, playToResult, startGame } from './support/a
  * interface font is M PLUS Rounded 1c, self-hosted, so each snapshot waits for the fonts first: a
  * screenshot taken during `font-display: swap` is the fallback font, and differs run to run. The
  * coach showcase (development builds only, which is what the suite runs) is new.
+ *
+ * **[S05]** Drills: the setup screen, a problem on desktop and phone, and each type's feedback.
+ * Home is the hub now (due cards, drills, skill snapshot), so its baseline was regenerated. The
+ * placeholder baseline is the Games screen, as Drills is no longer one.
  */
 test.describe.configure({ mode: 'default' });
 
@@ -105,7 +109,81 @@ test('board at 360 px', async ({ page }) => {
 
 test('placeholder', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/drills');
+  // [S05] Drills is built; Games is still to come (M4).
+  await page.goto('/games');
   await expect(page.getByTestId('placeholder')).toBeVisible();
   await snap(page, 'placeholder.png');
+});
+
+// ---------------------------------------------------------------------------------------------
+// [S05] Drills. Each problem is a fixed seed, so each screen is the same on every run.
+// ---------------------------------------------------------------------------------------------
+
+function drill(type: string, seed: string): string {
+  return `/drills/play?source=generated&type=${type}&difficulty=normal&length=1&seed=${seed}`;
+}
+
+async function openDrill(page: Page, type: string, seed: string): Promise<void> {
+  await page.goto(drill(type, seed));
+  await expect(page.locator('[data-testid="board-hand"] mj-tile').first()).toBeVisible({
+    timeout: 30_000,
+  });
+}
+
+test('drill setup', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await page.goto('/drills');
+  await expect(page.getByTestId('drill-start')).toBeVisible();
+  await snap(page, 'drill-setup.png');
+});
+
+test('drill: efficiency, asked and answered', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1600 });
+  await openDrill(page, 'efficiency', 'e2e-eff');
+  await snap(page, 'drill-efficiency.png');
+  await page.locator('[data-testid="board-hand"] [role="button"]').nth(2).click();
+  await expect(page.getByTestId('efficiency-table')).toBeVisible();
+  await snap(page, 'drill-efficiency-feedback.png');
+});
+
+test('drill: efficiency on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openDrill(page, 'efficiency', 'e2e-eff');
+  await snap(page, 'drill-phone.png');
+});
+
+test('drill: waits, answered', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1600 });
+  await openDrill(page, 'waits', 'e2e-waits');
+  await page.getByTestId('wait-3m').click();
+  await page.getByTestId('check-waits').click();
+  await expect(page.getByTestId('waits-table')).toBeVisible();
+  await snap(page, 'drill-waits-feedback.png');
+});
+
+test('drill: scoring, answered', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1600 });
+  await openDrill(page, 'scoring', 'e2e-score');
+  const fields = page.locator('[data-testid^="pay-"]');
+  for (let i = 0; i < (await fields.count()); i++) await fields.nth(i).fill('1000');
+  await page.getByTestId('check-score').click();
+  await expect(page.getByTestId('scoring-breakdown')).toBeVisible();
+  await snap(page, 'drill-scoring-feedback.png');
+});
+
+test('drill: defense, answered', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1800 });
+  await openDrill(page, 'defense', 'e2e-def');
+  const tiles = page.locator('[data-testid="board-hand"] [role="button"]');
+  const picked = new Set<string>();
+  for (const tile of await tiles.all()) {
+    const face = (await tile.getAttribute('data-tile'))!;
+    if (picked.has(face)) continue;
+    picked.add(face);
+    await tile.click();
+    if (picked.size === 3) break;
+  }
+  await page.getByTestId('check-defense').click();
+  await expect(page.getByTestId('defense-map')).toBeVisible();
+  await snap(page, 'drill-defense-feedback.png');
 });

@@ -8,6 +8,13 @@ const APP_PORT = 4300;
 const APP_URL = `http://localhost:${APP_PORT}`;
 
 /**
+ * **[S05]** `E2E_BASE_URL` points the suite at an app that is already running — a production build
+ * served locally, or the deployed site — and starts no server. Tests that need the development
+ * build's `__mjCoach` hook skip themselves there.
+ */
+const EXTERNAL_URL = process.env['E2E_BASE_URL'];
+
+/**
  * **[S02] No mock server.** The game is a `LocalTable` in the tab, so every test runs the real app
  * and nothing else: a seeded game with a scripted player is the same game every time
  * (`e2e/support/app.ts`). Each test has its own browser context — its own `localStorage` and
@@ -28,7 +35,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
 
   use: {
-    baseURL: APP_URL,
+    baseURL: EXTERNAL_URL ?? APP_URL,
     // Playwright's default is "wait forever". A click with nothing under it should fail the test
     // it is in, not consume the whole suite's budget.
     actionTimeout: 15_000,
@@ -64,10 +71,13 @@ export default defineConfig({
     },
   ],
 
-  webServer: {
-    command: `npm run start -- --port ${APP_PORT}`,
-    url: APP_URL,
-    reuseExistingServer: false,
-    timeout: 180_000,
-  },
+  webServer:
+    EXTERNAL_URL !== undefined
+      ? undefined
+      : {
+          command: `npm run start -- --port ${APP_PORT}`,
+          url: APP_URL,
+          reuseExistingServer: false,
+          timeout: 180_000,
+        },
 });

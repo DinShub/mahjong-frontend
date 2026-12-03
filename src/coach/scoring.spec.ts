@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { WinSpec } from './position.js';
-import { analyzeScoring, gradeScoring } from './scoring.js';
+import { analyzeScoring, gradeScoring, yakuLabel } from './scoring.js';
 import { viewOf } from './testkit.js';
 import type { PositionSpec } from './testkit.js';
 
@@ -213,6 +213,20 @@ describe('gradeScoring', () => {
       'points: 1300, not 2000',
     ]);
     expect(verdict.better).toEqual({ yaku: ['riichi'], han: 1, fu: 40, payments: { ron: 1300 } });
+  });
+
+  it('names yaku as words in what it says, never as ids', () => {
+    expect(yakuLabel('yakuhai_chun')).toBe('chun');
+    expect(yakuLabel('menzen_tsumo')).toBe('menzen tsumo');
+    expect(yakuLabel('riichi')).toBe('riichi');
+    const verdict = gradeScoring(kanchan, {
+      yaku: ['yakuhai_chun', 'menzen_tsumo'],
+      payments: { ron: 1300 },
+    });
+    expect(verdict.reasons).toEqual([
+      'yaku: missed riichi',
+      'yaku: chun, menzen tsumo do not apply',
+    ]);
   });
 
   it('counts the answer right when the points are, even with a wrong part', () => {

@@ -8,7 +8,6 @@ import { expectAccessible, useSettings } from './support/app';
  */
 
 const PLACEHOLDERS = [
-  { path: '/drills', heading: 'Drills' },
   { path: '/review/some-game', heading: 'Review' },
   { path: '/games', heading: 'Games' },
   { path: '/progress', heading: 'Progress' },

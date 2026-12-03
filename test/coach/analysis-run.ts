@@ -15,11 +15,10 @@
  * `analysis-run.test.ts` is the PR-sized version.
  */
 
-import { tileIdToStr } from '@contracts/tiles.js';
 import type { Action } from '@contracts/actions.js';
-import type { TileId, TileStr } from '@contracts/tiles.js';
+import type { TileStr } from '@contracts/tiles.js';
 
-import { buildWinContext, evaluateWin, handWaits, kindToStr } from '@engine/index.js';
+import { evaluateWin, handWaits, kindToStr } from '@engine/index.js';
 import type { GameState } from '@engine/index.js';
 
 import {
@@ -35,8 +34,9 @@ import {
   restingSize,
   selfPlayAsync,
   summarizeTimings,
+  winFromDecision,
 } from '@coach/index.js';
-import type { Grade, TimingSummary, VerdictKind, WinSpec } from '@coach/index.js';
+import type { Grade, TimingSummary, VerdictKind } from '@coach/index.js';
 import type { PlayerView } from '@contracts/views.js';
 
 export interface AnalysisRunResult {
@@ -65,49 +65,6 @@ export interface AnalysisRunOptions {
 
 function bump<K extends string>(record: Partial<Record<K, number>>, key: K): void {
   record[key] = (record[key] ?? 0) + 1;
-}
-
-/** The win the engine would score for this answer, as the coach is asked about it. */
-function winOf(
-  state: GameState,
-  seat: GameState['turn'],
-  chosen: Action,
-): { tile: TileId; spec: WinSpec } | null {
-  let tile: TileId | null;
-  let tsumo: boolean;
-  let chankan = false;
-  if (chosen.type === 'tsumo') {
-    tile = state.hands[seat].drawn;
-    tsumo = true;
-  } else if (chosen.type === 'ron') {
-    tsumo = false;
-    if (state.pendingKan !== null) {
-      tile = state.pendingKan.tile;
-      chankan = true;
-    } else {
-      tile = state.pendingDiscard?.tile ?? null;
-    }
-  } else {
-    return null;
-  }
-  if (tile === null) return null;
-  const ctx = buildWinContext(state, seat, tile, tsumo, { isChankan: chankan });
-  return {
-    tile,
-    spec: {
-      tile: tileIdToStr(tile),
-      tsumo,
-      riichi: ctx.riichi,
-      ippatsu: ctx.ippatsu,
-      haitei: ctx.isHaitei,
-      houtei: ctx.isHoutei,
-      rinshan: ctx.isRinshan,
-      chankan: ctx.isChankan,
-      tenhou: ctx.isTenhou,
-      chiihou: ctx.isChiihou,
-      uraIndicators: ctx.uraIndicators.map(tileIdToStr),
-    },
-  };
 }
 
 export async function runAnalysis(options: AnalysisRunOptions): Promise<AnalysisRunResult> {
@@ -200,7 +157,7 @@ export async function runAnalysis(options: AnalysisRunOptions): Promise<Analysis
     }
 
     // Scoring, against the engine's own score of the same win.
-    const win = winOf(state, seat, chosen);
+    const win = winFromDecision(state, seat, chosen);
     if (win !== null) {
       const engine = evaluateWin(state, seat, win.tile, win.spec.tsumo, {
         isChankan: win.spec.chankan === true,

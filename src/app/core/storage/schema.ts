@@ -14,6 +14,11 @@
  * it (`database.spec.ts`).
  */
 
+import type { DrillSource, DrillType } from '@coach/drill.js';
+import type { DrillAnswer } from '@coach/drill-grade.js';
+import type { Position } from '@coach/position.js';
+import type { SrsCard } from '@coach/srs.js';
+import type { Verdict } from '@coach/verdict.js';
 import type { BotLevel, GameLength, Placement, Seat } from '@contracts/actions';
 
 import type { EngineAction } from '@engine/index';
@@ -85,34 +90,36 @@ export interface DecisionRecord {
   verdict: unknown;
 }
 
-/** One drill answer (M3.11). */
+/**
+ * One drill answer (M3.11): what was asked, what the learner answered, and what the coach said.
+ *
+ * **[S05]** Typed, and `correct` added: the home snapshot reads accuracy straight off it rather than
+ * re-deriving it from each kind of verdict. Additive to v1's loose shape, so no migration.
+ */
 export interface AttemptRecord {
   id: string;
-  drillType: string;
-  source: string;
+  drillType: DrillType;
+  source: DrillSource;
+  /**
+   * What names the question: the problem ID for a generated problem, the card's id for a review
+   * from *My mistakes*, `curated:<set>:<item>` for a curated one.
+   */
   problemId: string;
-  position: unknown;
-  answer: unknown;
-  verdict: unknown;
+  position: Position;
+  answer: DrillAnswer;
+  verdict: Verdict;
+  correct: boolean;
   at: number;
 }
 
 /** A spaced-repetition card (M3.10). It carries its own position, so deleting a game never breaks it. */
-export interface SrsCardRecord {
-  id: string;
-  drillType: string;
-  position: unknown;
-  origin: unknown;
-  box: number;
-  dueAt: number;
-  history: unknown[];
-}
+export type SrsCardRecord = SrsCard;
 
-/** Best result per curated item (M3.9). */
+/** Best result per curated item (M3.9): once right, it stays right. */
 export interface CuratedProgressRecord {
   setId: string;
   itemId: string;
-  best: unknown;
+  best: { correct: boolean; at: number };
 }
 
 export interface MetaRecord {

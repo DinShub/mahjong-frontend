@@ -51,7 +51,7 @@ export interface HandTile {
   selector: 'mj-hand',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AnimateInDirective, TileComponent],
-  host: { class: 'mj-hand', '[attr.data-testid]': 'testId()' },
+  host: { class: 'mj-hand', '[class.wrap]': 'wrap()', '[attr.data-testid]': 'testId()' },
   template: `
     <div class="tiles" role="group" [attr.aria-label]="groupLabel()">
       @for (entry of tiles(); track entry.key) {
@@ -61,10 +61,10 @@ export interface HandTile {
             [size]="size()"
             [interactive]="interactive() && entry.selectable"
             [disabled]="interactive() && !entry.selectable"
-            [selected]="entry.slot === selectedSlot()"
+            [selected]="entry.slot === selectedSlot() || pickSlots().has(entry.slot)"
             [better]="entry.slot === betterSlot()"
             [marker]="entry.dora && showDora()"
-            [ariaLabel]="entry.slot === betterSlot() ? betterLabel(entry) : null"
+            [ariaLabel]="tileLabel(entry)"
             [testId]="testId() + '-' + entry.slot"
             [class.drawn]="entry.drawn"
             mjAnimateIn="draw"
@@ -78,6 +78,15 @@ export interface HandTile {
             <!-- The better cut (docs/08 §5, D.7): a jade ring on the tile, and this tag over it.
                  It hops twice and the tag rises in (D.11); a click or a key finishes both. -->
             <span class="this-one" aria-hidden="true" data-testid="this-one">this one</span>
+          }
+          @if (pickSlots().get(entry.slot); as order) {
+            <!-- An ordered pick (the defense drill, M3.8): its number, in a butter disc. -->
+            <span
+              class="pick-order"
+              aria-hidden="true"
+              [attr.data-testid]="'pick-order-' + order"
+              >{{ order }}</span
+            >
           }
         </span>
       }
@@ -100,6 +109,30 @@ export interface HandTile {
       position: relative;
       display: block;
       flex: none;
+    }
+
+    /* Off the table, on a page (the drills): the hand wraps onto a second row on a narrow screen
+       rather than overflowing it. The drawn tile keeps its gap on whichever row it lands. */
+    :host(.wrap) .tiles {
+      flex-wrap: wrap;
+      row-gap: 12px;
+    }
+
+    .pick-order {
+      position: absolute;
+      inset-block-start: -10px;
+      inset-inline-end: -8px;
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--butter);
+      color: var(--face-ink);
+      font-size: 14px;
+      font-weight: 800;
+      line-height: 1;
+      pointer-events: none;
     }
 
     /* The detached drawn tile: a real gap, wide enough to be unmistakable at a glance. */
@@ -167,6 +200,13 @@ export class HandComponent {
    * mark. Put on screen by M3.5 (the efficiency drill) and M4.4 (flag every mistake).
    */
   readonly betterTile = input<TileStr | null>(null);
+  /**
+   * Ordered picks (the defense drill, M3.8): the n-th tile listed is selected and numbered `n`, on
+   * the first copy of that exact face not already numbered.
+   */
+  readonly picks = input<readonly TileStr[]>([]);
+  /** Wrap onto a second row instead of overflowing: a hand on a page, not on the table. */
+  readonly wrap = input(false);
 
   readonly pick = output<HandTile>();
   readonly dragDiscard = output<HandTile>();
@@ -217,9 +257,25 @@ export class HandComponent {
     });
   }
 
-  protected betterLabel(entry: HandTile): string {
+  /** Slot → its pick number, for {@link picks}. */
+  protected readonly pickSlots = computed<ReadonlyMap<number, number>>(() => {
+    const picks = this.picks();
+    const out = new Map<number, number>();
+    if (picks.length === 0) return out;
+    const tiles = this.tiles();
+    picks.forEach((tile, index) => {
+      const slot = tiles.find((entry) => entry.tile === tile && !out.has(entry.slot))?.slot;
+      if (slot !== undefined) out.set(slot, index + 1);
+    });
+    return out;
+  });
+
+  /** A tile's accessible name, when it carries a mark worth hearing; `null` keeps the tile's own. */
+  protected tileLabel(entry: HandTile): string | null {
     const name = entry.tile === null ? '' : tileName(entry.tile, this.settings.tileNaming());
-    return `${name}, the better cut`;
+    if (entry.slot === this.betterSlot()) return `${name}, the better cut`;
+    const order = this.pickSlots().get(entry.slot);
+    return order === undefined ? null : `${name}, pick ${String(order)}`;
   }
 
   protected readonly groupLabel = computed(() => {

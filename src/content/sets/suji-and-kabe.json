@@ -1,0 +1,165 @@
+{
+  "format": "mahjong-trainer-set",
+  "version": 1,
+  "id": "suji-and-kabe",
+  "title": "Suji and kabe",
+  "description": "Someone is in riichi: find your three safest tiles using genbutsu, suji, no-chance and one-chance.",
+  "items": [
+    {
+      "id": "suji-of-the-riichi-tile",
+      "type": "defense",
+      "title": "Suji of the riichi tile",
+      "note": "West declared on 4p. Which of your tiles can a two-sided wait not be waiting on?",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 1,
+        "honba": 0,
+        "riichiSticks": 1,
+        "dealer": 0,
+        "seat": 0,
+        "hand": "3469m178p3567s22z",
+        "drawn": "5m",
+        "doraIndicators": ["7z"],
+        "wallRemaining": 46,
+        "seats": [
+          {
+            "melds": "",
+            "pond": "4z 7z 2p 1s'",
+            "riichi": false,
+            "ippatsu": false,
+            "score": 25000
+          },
+          { "melds": "", "pond": "3z 8m 9p 2m", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "1z 9m 2s 4pr", "riichi": true, "ippatsu": false, "score": 24000 },
+          { "melds": "", "pond": "6z 1s 8p", "riichi": false, "ippatsu": false, "score": 25000 }
+        ]
+      }
+    },
+    {
+      "id": "kabe",
+      "type": "defense",
+      "title": "A wall of 8s",
+      "note": "Count the 8s you can see. What does that do to the tile next to them?",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 2,
+        "honba": 0,
+        "riichiSticks": 1,
+        "dealer": 1,
+        "seat": 0,
+        "hand": "11459m367p788s22z",
+        "drawn": "9s",
+        "doraIndicators": ["5z"],
+        "wallRemaining": 41,
+        "seats": [
+          { "melds": "", "pond": "4z 3z 1p 9p", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "1z 8s 2m 7z", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "1z 2p 9m 6zr", "riichi": true, "ippatsu": false, "score": 24000 },
+          { "melds": "", "pond": "3z 8s 5p 2m'", "riichi": false, "ippatsu": false, "score": 25000 }
+        ]
+      }
+    },
+    {
+      "id": "one-chance",
+      "type": "defense",
+      "title": "One left",
+      "note": "Look for a tile with almost every copy of its neighbour in sight, and for suji on both sides.",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 3,
+        "honba": 0,
+        "riichiSticks": 1,
+        "dealer": 2,
+        "seat": 0,
+        "hand": "4567m12289p56s44z",
+        "drawn": "6s",
+        "doraIndicators": ["1z"],
+        "wallRemaining": 44,
+        "seats": [
+          { "melds": "", "pond": "3z 9m 1s", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "7z 2p 6z 1m", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "9s 1z 8m 3sr", "riichi": true, "ippatsu": false, "score": 24000 },
+          { "melds": "", "pond": "5z 7p 2z", "riichi": false, "ippatsu": false, "score": 25000 }
+        ]
+      }
+    },
+    {
+      "id": "honours",
+      "type": "defense",
+      "title": "Counting honours",
+      "note": "An honour can only be a pair or a single wait. How many of each can you see?",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 1,
+        "honba": 0,
+        "riichiSticks": 1,
+        "dealer": 0,
+        "seat": 0,
+        "hand": "278m34p67899s166z",
+        "drawn": "5m",
+        "doraIndicators": ["9p"],
+        "wallRemaining": 48,
+        "seats": [
+          { "melds": "", "pond": "3z 9m 1p", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "1z 4z 8p", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "1z 9p 3s", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "2m 7z 7s 5pr", "riichi": true, "ippatsu": false, "score": 24000 }
+        ]
+      }
+    },
+    {
+      "id": "two-riichi",
+      "type": "defense",
+      "title": "Two players in riichi",
+      "note": "A tile is only as safe as it is against the more dangerous of the two.",
+      "position": {
+        "v": 1,
+        "round": 1,
+        "kyoku": 2,
+        "honba": 0,
+        "riichiSticks": 2,
+        "dealer": 1,
+        "seat": 0,
+        "hand": "459m678p11234s55z",
+        "drawn": "3m",
+        "doraIndicators": ["2z"],
+        "wallRemaining": 37,
+        "seats": [
+          { "melds": "", "pond": "4z 1p 9s 7z", "riichi": false, "ippatsu": false, "score": 26000 },
+          { "melds": "", "pond": "3z 8m 2p", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "1z 9m 6pr 8s", "riichi": true, "ippatsu": false, "score": 24000 },
+          { "melds": "", "pond": "3z 6p 2s 7sr", "riichi": true, "ippatsu": false, "score": 23000 }
+        ]
+      }
+    },
+    {
+      "id": "suji-dora",
+      "type": "defense",
+      "title": "Suji, but dora",
+      "note": "One of your suji tiles is also dora. What does dealing in with it cost?",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 4,
+        "honba": 0,
+        "riichiSticks": 1,
+        "dealer": 3,
+        "seat": 0,
+        "hand": "1446m2399p567s77z",
+        "drawn": "8s",
+        "doraIndicators": ["3m"],
+        "wallRemaining": 39,
+        "seats": [
+          { "melds": "", "pond": "2z 4z 1s", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "1z 9s 8p", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "2z 8p 1m 7mr", "riichi": true, "ippatsu": false, "score": 24000 },
+          { "melds": "", "pond": "6z 9s 3p", "riichi": false, "ippatsu": false, "score": 26000 }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,208 @@
+{
+  "format": "mahjong-trainer-set",
+  "version": 1,
+  "id": "tricky-waits",
+  "title": "Tricky waits",
+  "description": "Nobetan, entotsu, one-suit shapes, a hand that only looks ready, and a wait with nothing left.",
+  "items": [
+    {
+      "id": "nobetan",
+      "type": "waits",
+      "title": "Four in a row",
+      "note": "Four tiles in a row can be a run plus a single, either way round.",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 1,
+        "honba": 0,
+        "riichiSticks": 0,
+        "dealer": 0,
+        "seat": 1,
+        "hand": "1234m567p234678s",
+        "drawn": null,
+        "doraIndicators": ["3z"],
+        "wallRemaining": 61,
+        "seats": [
+          { "melds": "", "pond": "1z 9p 7z", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "2z 1p", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "4z 9s", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "6z 8p", "riichi": false, "ippatsu": false, "score": 25000 }
+        ]
+      }
+    },
+    {
+      "id": "sanmenchan",
+      "type": "waits",
+      "title": "Five in a row",
+      "note": "Read the five tiles as a run and a pair-less two, from either end and from the middle.",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 2,
+        "honba": 0,
+        "riichiSticks": 0,
+        "dealer": 1,
+        "seat": 0,
+        "hand": "34567m234p567s99s",
+        "drawn": null,
+        "doraIndicators": ["1z"],
+        "wallRemaining": 55,
+        "seats": [
+          { "melds": "", "pond": "4z 1m 9p", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "5z 1s", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "3z 9m", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "7z 1p", "riichi": false, "ippatsu": false, "score": 25000 }
+        ]
+      }
+    },
+    {
+      "id": "entotsu",
+      "type": "waits",
+      "title": "The chimney",
+      "note": "A triplet next to two tiles, and a second pair elsewhere: try the triplet as a pair too.",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 1,
+        "honba": 0,
+        "riichiSticks": 0,
+        "dealer": 0,
+        "seat": 2,
+        "hand": "66678m123p456s99s",
+        "drawn": null,
+        "doraIndicators": ["2z"],
+        "wallRemaining": 58,
+        "seats": [
+          { "melds": "", "pond": "1z 2m 9p", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "3z 1s", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "4z 7p", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "6z 2s", "riichi": false, "ippatsu": false, "score": 25000 }
+        ]
+      }
+    },
+    {
+      "id": "triplet-and-one",
+      "type": "waits",
+      "title": "A triplet and one more",
+      "note": "Three of a kind and its neighbour: a single wait, a pair and a two-sided wait, all at once.",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 3,
+        "honba": 1,
+        "riichiSticks": 0,
+        "dealer": 2,
+        "seat": 3,
+        "hand": "3334m456p123789s",
+        "drawn": null,
+        "doraIndicators": ["5z"],
+        "wallRemaining": 49,
+        "seats": [
+          { "melds": "", "pond": "1z 9m 8p", "riichi": false, "ippatsu": false, "score": 24000 },
+          { "melds": "", "pond": "2z 1p 7z", "riichi": false, "ippatsu": false, "score": 26000 },
+          { "melds": "", "pond": "4z 9p", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "3z 4s", "riichi": false, "ippatsu": false, "score": 25000 }
+        ]
+      }
+    },
+    {
+      "id": "nine-gates",
+      "type": "waits",
+      "title": "All of one suit",
+      "note": "One suit only. Try every tile of the suit, one at a time.",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 1,
+        "honba": 0,
+        "riichiSticks": 0,
+        "dealer": 0,
+        "seat": 0,
+        "hand": "1112345678999p",
+        "drawn": null,
+        "doraIndicators": ["7z"],
+        "wallRemaining": 40,
+        "seats": [
+          { "melds": "", "pond": "1z 2z 9m 3s", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "4z 1m 8s", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "6z 7s 2m", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "5z 9s 4m", "riichi": false, "ippatsu": false, "score": 25000 }
+        ]
+      }
+    },
+    {
+      "id": "looks-ready",
+      "type": "waits",
+      "title": "Close, but is it ready?",
+      "note": "Count the sets, then count the pairs.",
+      "position": {
+        "v": 1,
+        "round": 1,
+        "kyoku": 1,
+        "honba": 0,
+        "riichiSticks": 0,
+        "dealer": 0,
+        "seat": 1,
+        "hand": "12345m678p111s56z",
+        "drawn": null,
+        "doraIndicators": ["8m"],
+        "wallRemaining": 52,
+        "seats": [
+          { "melds": "", "pond": "9s 1p 4z", "riichi": false, "ippatsu": false, "score": 31000 },
+          { "melds": "", "pond": "9p 2s", "riichi": false, "ippatsu": false, "score": 19000 },
+          { "melds": "", "pond": "1z 8s", "riichi": false, "ippatsu": false, "score": 25000 },
+          { "melds": "", "pond": "3z 7m", "riichi": false, "ippatsu": false, "score": 25000 }
+        ]
+      }
+    },
+    {
+      "id": "nothing-left",
+      "type": "waits",
+      "title": "A wait with nothing left",
+      "note": "Name the wait, then look at the ponds.",
+      "position": {
+        "v": 1,
+        "round": 0,
+        "kyoku": 4,
+        "honba": 0,
+        "riichiSticks": 0,
+        "dealer": 3,
+        "seat": 0,
+        "hand": "13m456p234789s99s",
+        "drawn": null,
+        "doraIndicators": ["1z"],
+        "wallRemaining": 30,
+        "seats": [
+          {
+            "melds": "",
+            "pond": "1z 9m 2m 6z 7p",
+            "riichi": false,
+            "ippatsu": false,
+            "score": 25000
+          },
+          {
+            "melds": "",
+            "pond": "4z 2m 1p 8m 3z",
+            "riichi": false,
+            "ippatsu": false,
+            "score": 25000
+          },
+          {
+            "melds": "",
+            "pond": "5z 2m 7z 1s 6m",
+            "riichi": false,
+            "ippatsu": false,
+            "score": 25000
+          },
+          {
+            "melds": "",
+            "pond": "2z 9p 2m 4s 3p",
+            "riichi": false,
+            "ippatsu": false,
+            "score": 25000
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -12,6 +12,7 @@ import type { Action } from '@contracts/actions.js';
 import type { TileStr } from '@contracts/tiles.js';
 
 import { shantenName } from './efficiency.js';
+import { yakuLabel } from './scoring.js';
 import { TIER_NAMES } from './defense.js';
 import type {
   Accept,
@@ -128,9 +129,9 @@ function scoring(v: ScoringVerdict): string {
   const t = v.table;
   const yaku =
     t.yakuman.length > 0
-      ? `Yakuman: ${t.yakuman.join(', ')}`
+      ? `Yakuman: ${t.yakuman.map(yakuLabel).join(', ')}`
       : [
-          ...t.yaku.map((y) => `${y.name} ${String(y.han)}`),
+          ...t.yaku.map((y) => `${yakuLabel(y.name)} ${String(y.han)}`),
           ...(t.dora > 0 ? [`dora ${String(t.dora)}`] : []),
           ...(t.redDora > 0 ? [`red five ${String(t.redDora)}`] : []),
           ...(t.uraDora > 0 ? [`ura ${String(t.uraDora)}`] : []),

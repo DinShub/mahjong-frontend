@@ -17,8 +17,13 @@ import type { PlayerView } from '@contracts/views.js';
 import { analyzeDecision } from './decisions.js';
 import type { Decision } from './decisions.js';
 import { analyzeDefense, gradeDefense } from './defense.js';
+import type { DrillQuestion, Problem } from './drill.js';
+import { gradeDrill } from './drill-grade.js';
+import type { DrillAnswer, DrillResult } from './drill-grade.js';
 import { analyzeEfficiency, gradeEfficiency } from './efficiency.js';
 import type { EfficiencyAnalysis } from './efficiency.js';
+import { generateProblems, problemById } from './generator.js';
+import type { GenerateOptions } from './generator.js';
 import { analyzeScoring, gradeScoring } from './scoring.js';
 import { positionToView } from './position.js';
 import type { Position, WinSpec } from './position.js';
@@ -38,8 +43,8 @@ import type {
 } from './verdict.js';
 import { analyzeWaits, gradeWaits } from './waits.js';
 
-/** Bumped when a method's shape changes, so a stale worker is detectable. */
-export const COACH_API_VERSION = 1;
+/** Bumped when a method's shape changes, so a stale worker is detectable. [S05] 2: drills. */
+export const COACH_API_VERSION = 2;
 
 export interface DiscardQuestion {
   view: PlayerView;
@@ -81,11 +86,20 @@ export interface CoachApi {
    * decision in them, inside whatever runs this (the worker, for the §9 check).
    */
   benchmark(params: { seed: string; hands: number }): BenchmarkResult;
+  /**
+   * **[M3.1]** Drill problems from seeded self-play. Asynchronous: it plays hand by hand and lets
+   * other requests (a grade) through between hands.
+   */
+  generate(params: GenerateOptions): Promise<Problem[]>;
+  /** **[M3.1]** The problem an ID names, rebuilt (AC-D3). */
+  problem(params: { id: string }): Problem;
+  /** **[M3.5–M3.8]** Grade one drill answer. */
+  grade(params: { question: DrillQuestion; answer: DrillAnswer }): DrillResult;
 }
 
 export type CoachMethod = keyof CoachApi;
 export type CoachParams<M extends CoachMethod> = Parameters<CoachApi[M]>[0];
-export type CoachResult<M extends CoachMethod> = ReturnType<CoachApi[M]>;
+export type CoachResult<M extends CoachMethod> = Awaited<ReturnType<CoachApi[M]>>;
 
 export interface CoachRequest<M extends CoachMethod = CoachMethod> {
   id: number;
@@ -162,11 +176,23 @@ export function createCoachHandlers(env: CoachEnvironment): CoachApi {
     analyzeDefense: ({ view, legal }) => analyzeDefense(view, legal),
     explain: ({ verdict }) => explain(verdict),
     benchmark: (params) => runBenchmark(params, env),
+    generate: (params) => generateProblems(params),
+    problem: ({ id }) => problemById(id),
+    grade: ({ question, answer }) => gradeDrill(question, answer),
   };
 }
 
-/** Answer one request. Never throws: a failure is an `ok: false` response naming the error. */
-export function handleCoachRequest(handlers: CoachApi, request: CoachRequest): CoachResponse {
+/**
+ * Answer one request. Never rejects: a failure is an `ok: false` response naming the error.
+ *
+ * **[S05]** Asynchronous, because `generate` is: the worker posts each response when it settles,
+ * so a grade asked for while a run is generating is answered between two hands of self-play, not
+ * after the whole run. Responses can therefore come back out of order; the client matches by id.
+ */
+export async function handleCoachRequest(
+  handlers: CoachApi,
+  request: CoachRequest,
+): Promise<CoachResponse> {
   const id = typeof request?.id === 'number' ? request.id : -1;
   try {
     const method = request.method;
@@ -174,7 +200,7 @@ export function handleCoachRequest(handlers: CoachApi, request: CoachRequest): C
       throw new RangeError(`Unknown coach method '${String(method)}'`);
     }
     const handler = handlers[method] as (params: unknown) => unknown;
-    return { id, ok: true, result: handler(request.params) };
+    return { id, ok: true, result: await handler(request.params) };
   } catch (error) {
     return {
       id,

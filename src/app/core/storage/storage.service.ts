@@ -1,7 +1,20 @@
 import { Injectable, InjectionToken, inject } from '@angular/core';
 
-import { allRecords, deleteRecord, getRecord, openDatabase, putRecord } from './database';
-import type { GameRecord, MetaRecord } from './schema';
+import {
+  allRecords,
+  committed,
+  deleteRecord,
+  getRecord,
+  openDatabase,
+  putRecord,
+} from './database';
+import type {
+  AttemptRecord,
+  CuratedProgressRecord,
+  GameRecord,
+  MetaRecord,
+  SrsCardRecord,
+} from './schema';
 
 /** Where the database comes from. The browser's own by default; tests hand in an in-memory one. */
 export const IDB_FACTORY = new InjectionToken<IDBFactory | undefined>('IDB_FACTORY', {
@@ -100,5 +113,96 @@ export class StorageService {
   async unfinishedGame(): Promise<GameRecord | undefined> {
     const open = await allRecords(await this.db(), 'games', 'status', 'in_progress');
     return open.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  }
+
+  // -------------------------------------------------------------------------
+  // Drills (M3.9–M3.11)
+  // -------------------------------------------------------------------------
+
+  /**
+   * One answered drill, written with what it changes, in one transaction: the attempt, the card
+   * it made or moved, and the curated item's best. A tab closed between two separate writes would
+   * leave an answer counted with no card, or a card with no answer.
+   *
+   * The card and the curated best are worked out by `update` from what is stored *inside* the same
+   * transaction, so two tabs answering the same card cannot both move it from the same old box.
+   * If anything throws, the transaction is aborted and nothing is written.
+   */
+  async recordAnswer(answer: {
+    attempt: AttemptRecord;
+    card?: {
+      id: string;
+      update: (stored: SrsCardRecord | undefined) => SrsCardRecord | null;
+    };
+    progress?: {
+      key: [setId: string, itemId: string];
+      update: (stored: CuratedProgressRecord | undefined) => CuratedProgressRecord;
+    };
+  }): Promise<{ card: SrsCardRecord | null }> {
+    const db = await this.db();
+    const transaction = db.transaction(['attempts', 'srsCards', 'curatedProgress'], 'readwrite');
+    let card: SrsCardRecord | null = null;
+    let failure: unknown = null;
+    const guard =
+      (step: () => void): (() => void) =>
+      () => {
+        try {
+          step();
+        } catch (error) {
+          failure ??= error;
+          transaction.abort();
+        }
+      };
+    guard(() => {
+      transaction.objectStore('attempts').put(answer.attempt);
+      const { card: cardUpdate, progress } = answer;
+      if (cardUpdate !== undefined) {
+        const cards = transaction.objectStore('srsCards');
+        const read = cards.get(cardUpdate.id);
+        read.onsuccess = guard(() => {
+          card = cardUpdate.update(read.result as SrsCardRecord | undefined);
+          if (card !== null) cards.put(card);
+        });
+      }
+      if (progress !== undefined) {
+        const store = transaction.objectStore('curatedProgress');
+        const read = store.get(progress.key);
+        read.onsuccess = guard(() => {
+          store.put(progress.update(read.result as CuratedProgressRecord | undefined));
+        });
+      }
+    })();
+    try {
+      await committed(transaction);
+    } catch (error) {
+      throw failure ?? error;
+    }
+    if (failure !== null) throw failure;
+    return { card };
+  }
+
+  /** Every drill answer, oldest first. */
+  async listAttempts(): Promise<AttemptRecord[]> {
+    return allRecords(await this.db(), 'attempts', 'at');
+  }
+
+  async getCard(id: string): Promise<SrsCardRecord | undefined> {
+    return getRecord(await this.db(), 'srsCards', id);
+  }
+
+  async allCards(): Promise<SrsCardRecord[]> {
+    return allRecords(await this.db(), 'srsCards');
+  }
+
+  async getCuratedProgress(
+    setId: string,
+    itemId: string,
+  ): Promise<CuratedProgressRecord | undefined> {
+    return getRecord(await this.db(), 'curatedProgress', [setId, itemId]);
+  }
+
+  /** Every curated item's best, across sets. */
+  async allCuratedProgress(): Promise<CuratedProgressRecord[]> {
+    return allRecords(await this.db(), 'curatedProgress');
   }
 }
