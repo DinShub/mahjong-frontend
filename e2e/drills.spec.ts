@@ -504,8 +504,14 @@ async function firstRunMs(page: Page): Promise<number> {
  * **Where the 1.5 s is held.** AC-D4 is about the app as it ships, so the criterion's own bound is
  * asserted on a production build (a local one, `E2E_BASE_URL`, and the deployed site). A
  * development build is unminified and runs Angular's dev-mode checks; there the same test is a
- * tripwire at 2 s. A CI runner shares its CPUs with the other test worker and is slower again, so
- * there it is 3 s, and the measured rows are attached for reading.
+ * tripwire at 2 s.
+ *
+ * **On CI it is a tripwire at 7.5 s**, set from CI's own measurement. A 4-vCPU runner sharing its
+ * CPUs with the other test worker, throttled 4×, is several times slower than the phone AC-D4
+ * describes: this test's rows ran about 3× this desktop's there (worst 4.96 s, the slowest waits
+ * seed; every other path under 2.4 s; run 47195358912). 7.5 s still fails the tail S05 fixed: its
+ * worker time was up to 5.6× today's (880 ms against 156 ms in Node), an estimated 18 s for that
+ * row. The rows are attached for reading.
  */
 test('the first problem is on screen within 1.5 s at 4x CPU throttling (AC-D4)', async ({
   page,
@@ -519,7 +525,7 @@ test('the first problem is on screen within 1.5 s at 4x CPU throttling (AC-D4)',
   await page.goto('/drills');
   // The development build exposes the coach to the e2e suite; a production build does not.
   const production = !(await page.evaluate(() => '__mjCoach' in window));
-  const limit = production ? 1_500 : process.env['CI'] ? 3_000 : 2_000;
+  const limit = production ? 1_500 : process.env['CI'] ? 7_500 : 2_000;
   await expect(page.getByTestId('drill-start')).toBeVisible();
   await page.evaluate(() => {
     document.addEventListener(
