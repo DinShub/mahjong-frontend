@@ -15,6 +15,32 @@ import type { Locator, Page } from '@playwright/test';
  * (`scripts/find-e2e-seeds.ts` finds them, with the same player).
  */
 
+/**
+ * Every console error the page logs from now on, in an array the test reads at the end.
+ *
+ * **[S05] One is excused: a page's own document answered 404.** On GitHub Pages a deep link
+ * (`/settings`, `/drills/play?…`) is served the app from `404.html` with status 404 — the SPA
+ * fallback `deploy-pages.yml` sets up — and Chromium logs that as "Failed to load resource". The app
+ * itself loads and works. Only a 404 on a URL the page navigated to is excused; any other failed
+ * resource (a missing chunk, a font, a sprite) is still an error.
+ */
+export function consoleErrors(page: Page): string[] {
+  const errors: string[] = [];
+  const documents404 = new Set<string>();
+  page.on('response', (response) => {
+    if (response.status() === 404 && response.request().isNavigationRequest()) {
+      documents404.add(response.url());
+    }
+  });
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    const from = message.location().url;
+    if (message.text().includes('status of 404') && documents404.has(from)) return;
+    errors.push(message.text());
+  });
+  return errors;
+}
+
 /** Settings to put in `localStorage` before the app boots, merged over whatever is there. */
 export async function useSettings(page: Page, patch: Record<string, unknown>): Promise<void> {
   await page.addInitScript((values) => {

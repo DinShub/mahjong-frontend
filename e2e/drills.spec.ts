@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 
-import { expectAccessible } from './support/app';
+import { consoleErrors, expectAccessible } from './support/app';
 
 /**
  * Drills (M3, `SPEC.md` §7.1–7.2): every drill type end to end, the acceptance criteria AC-D1 to
@@ -801,10 +801,7 @@ test('a drill can be played with the keyboard alone; the result is announced (AC
 test('a first visit shows the hub with zero states, and every button works (AC-H1)', async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
+  const errors = consoleErrors(page);
 
   await page.goto('/');
   await expect(page.getByTestId('due-empty')).toBeVisible();

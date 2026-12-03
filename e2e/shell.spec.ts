@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { expectAccessible, useSettings } from './support/app';
+import { consoleErrors, expectAccessible, useSettings } from './support/app';
 
 /**
  * The app shell (`TASKS.md` M0.17, M0.18, M0.19): every route, the not-found page, the settings
@@ -18,10 +18,7 @@ test.describe('home', () => {
   test('a first visit shows the hub, and every link leads somewhere that works', async ({
     page,
   }) => {
-    const errors: string[] = [];
-    page.on('console', (message) => {
-      if (message.type() === 'error') errors.push(message.text());
-    });
+    const errors = consoleErrors(page);
 
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: 'Mahjong Trainer' })).toBeVisible();
@@ -102,11 +99,8 @@ test.describe('settings from before the pivot', () => {
       locale: 'en',
       sound: { sfx: 0.25 },
     });
-    const errors: string[] = [];
+    const errors = consoleErrors(page);
     page.on('pageerror', (error) => errors.push(error.message));
-    page.on('console', (message) => {
-      if (message.type() === 'error') errors.push(message.text());
-    });
     await page.goto('/settings');
 
     // The stored theme loads without error and is dropped (A21, D.2): no theme anywhere.
@@ -180,5 +174,22 @@ test.describe('the accessibility check', () => {
       expect(String(error)).toMatch(/image-alt|button-name/);
     }
     expect(failed, 'the planted violations were not reported').toBe(true);
+  });
+});
+
+test.describe('the console check', () => {
+  test('still reports a resource that fails to load (S05)', async ({ page }) => {
+    // `consoleErrors` excuses only a page's own document answered 404 (GitHub Pages' SPA
+    // fallback). A missing image, chunk or font must still be an error.
+    const errors = consoleErrors(page);
+    await page.goto('/settings');
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await page.evaluate(() => {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = '/no-such-image-s05.png';
+      document.body.append(img);
+    });
+    await expect.poll(() => errors.join(' ')).toContain('404');
   });
 });
