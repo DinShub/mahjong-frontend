@@ -1,0 +1,56 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "TASKS L.10 (audit card OPS-04, the half the npm audit gate does not cover; SPEC.md A29).",
+    "Renovate opens the dependency pull requests; CI (tests, e2e, the audit gate, the budget) decides whether one can merge.",
+    "Weekly, so updates arrive in a batch a person can review, not one at a time.",
+    "Angular moves as one: the framework, the CLI and builder, angular-eslint, and TypeScript, whose range each Angular major fixes (22: >=6.0 <6.1).",
+    "Every major waits on the Dependency Dashboard for a person to tick it: L.9 showed a major is an upgrade to plan (ng update, one at a time), not a pull request to merge.",
+    "The lock file is refreshed weekly too, which is how transitive fixes (brace-expansion in L.9) arrive.",
+    "Nothing merges by itself. The Claude SDK is pinned exactly (SPEC.md §8.2) and in no group, so each of its updates is a pull request of its own."
+  ],
+  "extends": ["config:recommended", ":dependencyDashboard", ":semanticCommitsDisabled"],
+  "schedule": ["before 6am on monday"],
+  "labels": ["dependencies"],
+  "major": {
+    "dependencyDashboardApproval": true
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on monday"]
+  },
+  "packageRules": [
+    {
+      "description": "Angular and what each Angular major pins: one pull request, so they never disagree.",
+      "groupName": "Angular",
+      "matchPackageNames": [
+        "@angular/**",
+        "@angular-devkit/**",
+        "@schematics/angular",
+        "angular-eslint",
+        "@angular-eslint/**",
+        "@analogjs/**",
+        "typescript",
+        "zone.js"
+      ]
+    },
+    {
+      "description": "The test toolchain moves together (vitest and its coverage provider must match).",
+      "groupName": "Vitest",
+      "matchPackageNames": ["vitest", "@vitest/**"]
+    },
+    {
+      "description": "Lint and format tooling, minor and patch only, in one pull request.",
+      "groupName": "Lint and format",
+      "matchPackageNames": [
+        "eslint",
+        "@eslint/**",
+        "typescript-eslint",
+        "eslint-config-prettier",
+        "prettier",
+        "globals"
+      ],
+      "matchUpdateTypes": ["minor", "patch"]
+    }
+  ]
+}
