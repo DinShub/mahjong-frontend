@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
+import { AGAINST_A_BUILD } from './support/app';
+
 /**
  * The coach worker, from the running app (M2.9, M2.12).
  *
@@ -52,6 +54,7 @@ const position = {
 };
 
 test.describe('coach worker', () => {
+  test.skip(AGAINST_A_BUILD, 'needs the development build’s __mjCoach hook');
   test('a decision goes to the worker and its verdict comes back', async ({ page }) => {
     await page.goto('/');
     expect(await coach(page, 'ping', {})).toEqual({ version: 3 });

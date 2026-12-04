@@ -269,15 +269,19 @@ test('[S08, A30] another open tab reloads after a reset, and shows what is store
     (globalThis as { stale?: boolean }).stale = true;
   });
 
+  // Armed before the reset: the other tab's next load is the reload the reset causes. (Polling it
+  // instead raced the navigation on the live site, where the reload takes longer than locally.)
+  const reloaded = other.waitForEvent('load');
   await page.getByTestId('data-reset').click();
   await page.getByTestId('reset-yes').click();
   await expect(page.getByTestId('data-result')).toContainText('Everything is reset');
   await expect(page.getByTestId('data-result')).toBeFocused();
 
   // The other tab reloaded by itself (its page state is gone) and shows the empty store.
-  await expect
-    .poll(() => other.evaluate(() => (globalThis as { stale?: boolean }).stale ?? false))
-    .toBe(false);
+  await reloaded;
+  expect(await other.evaluate(() => (globalThis as { stale?: boolean }).stale ?? false)).toBe(
+    false,
+  );
   await expect(other.getByTestId('boxes-empty')).toBeVisible();
   // The signal is not left behind in storage.
   expect(await other.evaluate(() => localStorage.getItem('mj.data.replaced'))).toBeNull();

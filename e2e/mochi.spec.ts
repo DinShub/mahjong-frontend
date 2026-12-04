@@ -1,7 +1,14 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-import { awaitPrompt, board, expectAccessible, selectableTiles, startGame } from './support/app';
+import {
+  AGAINST_A_BUILD,
+  awaitPrompt,
+  board,
+  expectAccessible,
+  selectableTiles,
+  startGame,
+} from './support/app';
 
 /**
  * Dark Mochi, in the running app (TASKS milestone D; `SPEC.md` A21–A23, docs/08 §2–§6).
@@ -159,6 +166,7 @@ test.describe('the board', () => {
 });
 
 test.describe('the coach, on the development showcase', () => {
+  test.skip(AGAINST_A_BUILD, '/dev/mochi is a development route; a build has no showcase');
   test('speaks in three layers, labels best and yours in words, and marks both tiles (D.7, D.10)', async ({
     page,
   }) => {
@@ -234,6 +242,7 @@ async function slowMotion(page: Page): Promise<void> {
 }
 
 test.describe('Mochi motion (D.11)', () => {
+  test.skip(AGAINST_A_BUILD, '/dev/mochi is a development route; a build has no showcase');
   test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 
   test('the bubble pops and the better cut hops, and a key finishes all of it', async ({
@@ -276,6 +285,7 @@ test.describe('Mochi motion (D.11)', () => {
 });
 
 test.describe('Mochi motion under reduced motion (D.11)', () => {
+  test.skip(AGAINST_A_BUILD, '/dev/mochi is a development route; a build has no showcase');
   // The suite's default: `reducedMotion: 'reduce'` (playwright.config.ts).
   test('none of it plays, and the marks are there from the first frame', async ({ page }) => {
     await page.goto('/dev/mochi');

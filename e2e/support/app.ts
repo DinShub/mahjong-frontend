@@ -18,6 +18,13 @@ import type { Locator, Page } from '@playwright/test';
  */
 
 /**
+ * **[S08]** Whether the suite runs against a production build (`E2E_BASE_URL`: one served locally, or
+ * the deployed site) rather than the dev server. A production build has no `__mjCoach` hook and no
+ * `/dev/mochi` showcase (CI checks both are gone), so the tests that drive those skip themselves.
+ */
+export const AGAINST_A_BUILD = process.env['E2E_BASE_URL'] !== undefined;
+
+/**
  * Every console error the page logs from now on, in an array the test reads at the end.
  *
  * **[S05] One is excused: a page's own document answered 404.** On GitHub Pages a deep link
