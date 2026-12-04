@@ -66,6 +66,35 @@ describe('coach worker API', () => {
     });
   });
 
+  it('[L.11] grades a game’s decisions at once, each exactly as `gameDecision` grades it', async () => {
+    const client = connected();
+    const decisions = [
+      {
+        view: viewOf({ hand: '34m46p89s11122z55z', drawn: '5z' }),
+        options: [
+          { type: 'discard' as const, tile: '3m' as const },
+          { type: 'discard' as const, tile: '4p' as const },
+        ],
+        chosen: { type: 'discard' as const, tile: '3m' as const },
+      },
+      {
+        view: viewOf({ hand: '1234m456p789s111z', drawn: '9m' }),
+        options: [
+          { type: 'discard' as const, tile: '9m' as const },
+          { type: 'discard' as const, tile: '1m' as const },
+        ],
+        chosen: { type: 'discard' as const, tile: '9m' as const },
+      },
+    ];
+    const batch = await client.call('gameVerdicts', { decisions });
+    const one = await Promise.all(
+      decisions.map((decision) => client.call('gameDecision', { decision })),
+    );
+    expect(batch).toEqual(one.map((result) => result.verdicts));
+    expect(batch[0]?.[0]).toMatchObject({ kind: 'efficiency', grade: 'inaccuracy' });
+    await expect(client.call('gameVerdicts', { decisions: [] })).resolves.toEqual([]);
+  });
+
   it('answers concurrent calls each with its own result', async () => {
     const client = connected();
     const view = viewOf({ hand: '1234m456p789s111z' });

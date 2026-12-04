@@ -14,6 +14,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { ClaudeCoachService } from '@core/claude/claude-coach.service';
+import { CoachService } from '@core/coach/coach.service';
 import { ClaudeKeyService } from '@core/claude/claude-key.service';
 import { CLAUDE_MODELS, claudeModel } from '@core/claude/claude-models';
 import type { ClaudeModelId } from '@core/claude/claude-models';
@@ -539,6 +540,9 @@ function takeStashedResult(): DataMessage | null {
             Reset everything
           </button>
         </div>
+        @if (dataProgress(); as progress) {
+          <p class="progress" role="status" data-testid="data-progress">{{ progress }}</p>
+        }
         @if (dataMessage(); as message) {
           <p
             #dataResult
@@ -572,6 +576,9 @@ function takeStashedResult(): DataMessage | null {
               Exported {{ when(pending.exportedAt) }}: {{ describe(pending.counts) }}, and its
               settings.
             </p>
+            @if (leftOutLine(pending.leftOut); as line) {
+              <p data-testid="import-left-out">{{ line }}</p>
+            }
             <p>Everything in this browser now is replaced by it. Your Claude key stays as it is.</p>
           </div>
           <div class="group">
@@ -827,6 +834,11 @@ function takeStashedResult(): DataMessage | null {
       color: var(--jade);
     }
 
+    .progress {
+      margin: 0;
+      color: var(--muted);
+    }
+
     .result.bad {
       color: var(--berry);
     }
@@ -1015,10 +1027,13 @@ export class SettingsComponent {
   // --- Your data (M6.2) ----------------------------------------------------------------------
 
   private readonly storage = inject(StorageService);
+  private readonly coach = inject(CoachService);
   private readonly injector = inject(Injector);
   private readonly dataResult = viewChild<ElementRef<HTMLElement>>('dataResult');
 
   protected readonly dataBusy = signal(false);
+  /** **[L.11]** While an import grades its games again: "Grading game 3 of 12…". */
+  protected readonly dataProgress = signal<string | null>(null);
   /** The last action's result; one kept over a language reload is shown again (see {@link report}). */
   protected readonly dataMessage = signal<DataMessage | null>(takeStashedResult());
   /** A result kept over a language reload gets focus too, once it is drawn. */
@@ -1100,7 +1115,9 @@ export class SettingsComponent {
 
   /**
    * A file was picked: check all of it before anything changes (AC-S2). A file that passes opens
-   * the confirmation; one that does not says why, and nothing changes.
+   * the confirmation; one that does not says why, and nothing changes. **[L.11]** Between the two,
+   * the decisions a version 2 file left ungraded are graded again in the coach worker, one game at
+   * a time, with the progress said; a grade that fails refuses the file like any other problem.
    */
   protected async pickFile(input: HTMLInputElement): Promise<void> {
     const picked = input.files?.[0];
@@ -1109,21 +1126,48 @@ export class SettingsComponent {
     if (picked === undefined) return;
     this.dataBusy.set(true);
     this.dataMessage.set(null);
+    let stage: 'read' | 'grade' = 'read';
     try {
-      const { parseExport } = await import('@core/storage/backup-import');
+      const { gradeImport, parseExport } = await import('@core/storage/backup-import');
       // A file far too big to be an export is refused by its size, without reading it.
       const text = tooLargeToImport(picked.size) ? '' : await picked.text();
       const outcome = parseExport(text, picked.size);
-      if (outcome.ok) this.pendingImport.set(outcome.file);
-      else this.report({ ok: false, text: outcome.reason });
+      if (!outcome.ok) {
+        this.report({ ok: false, text: outcome.reason });
+        return;
+      }
+      stage = 'grade';
+      const ready = await gradeImport(
+        outcome.file,
+        (decisions) => this.coach.call('gameVerdicts', { decisions }),
+        (done, of) => {
+          this.dataProgress.set(
+            `Checking the file: grading game ${String(Math.min(done + 1, of))} of ${String(of)}…`,
+          );
+        },
+      );
+      this.pendingImport.set(ready);
     } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
       this.report({
         ok: false,
-        text: `The file could not be read, so nothing was changed. (${error instanceof Error ? error.message : String(error)})`,
+        text:
+          stage === 'read'
+            ? `The file could not be read, so nothing was changed. (${why})`
+            : `The file's games could not be graded again, so nothing was changed. Try again. (${why})`,
       });
     } finally {
+      this.dataProgress.set(null);
       this.dataBusy.set(false);
     }
+  }
+
+  /** **[L.11]** "2 old moves that no longer match their games are left out", or nothing. */
+  protected leftOutLine(leftOut: number): string | null {
+    if (leftOut === 0) return null;
+    return leftOut === 1
+      ? 'One graded move no longer matches its game, so it is left out; Review grades that move again.'
+      : `${leftOut.toLocaleString('en-US')} graded moves no longer match their games, so they are left out; Review grades those moves again.`;
   }
 
   /** *Replace everything*: the stores in one transaction, then the settings (AC-S1). */

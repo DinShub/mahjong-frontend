@@ -2,15 +2,25 @@ import { TestBed } from '@angular/core/testing';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { gradeGameDecision } from '@coach/game.js';
+
 import { DEFAULT_SETTINGS } from '@core/settings/settings.service';
 import type { Settings } from '@core/settings/settings.service';
 
 import { playCareless } from '@features/game/table/testkit';
 import { progressFixture } from '@features/progress/progress.fixture';
 
-import { EXPORT_FORMAT, buildExport, describeCounts, exportFileName } from './backup';
-import { MAX_IMPORT_BYTES, parseExport } from './backup-import';
-import type { GameRecord } from './schema';
+import {
+  EXPORT_FORMAT,
+  EXPORT_VERSION,
+  buildExport,
+  describeCounts,
+  exportFileName,
+} from './backup';
+import { MAX_IMPORT_BYTES, gradeImport, parseExport } from './backup-import';
+import type { GradeDecisions } from './backup-import';
+import { decisionId } from './schema';
+import type { DecisionRecord, GameRecord } from './schema';
 import { IDB_FACTORY, STORAGE_MANAGER, StorageService, emptyStores } from './storage.service';
 import type { DataStores } from './storage.service';
 
@@ -27,6 +37,38 @@ import type { DataStores } from './storage.service';
 
 let storage: StorageService;
 
+/** The coach's own grade, run here rather than in the worker: what `gameVerdicts` returns. */
+const gradeHere: GradeDecisions = (decisions) =>
+  Promise.resolve(decisions.map((decision) => gradeGameDecision(decision).verdicts));
+
+/** The game's own decisions, graded as the coach graded them in play, as play stores them. */
+function gradedDecisions(
+  gameId: string,
+  played: Awaited<ReturnType<typeof playCareless>>,
+  at: number,
+): DecisionRecord[] {
+  return played.log.decisions.map((decision) => {
+    const verdicts = gradeGameDecision(decision).verdicts;
+    return {
+      id: decisionId(gameId, decision.actionIndex),
+      gameId,
+      actionIndex: decision.actionIndex,
+      kind: decision.chosen.type,
+      choice: decision.chosen,
+      verdicts,
+      verdict: verdicts[0] ?? null,
+      ...(decision.actionIndex === played.log.decisions[0]!.actionIndex
+        ? { hint: decision.chosen }
+        : {}),
+      at,
+    };
+  });
+}
+
+/**
+ * Practice of every kind: the progress fixture's attempts, cards and decisions (whose games are
+ * not here, as after a game is deleted), and a one-hand game with its own graded decisions.
+ */
 async function sampleStores(): Promise<DataStores> {
   const now = Date.UTC(2026, 11, 4, 12);
   const fixture = progressFixture(now);
@@ -46,7 +88,7 @@ async function sampleStores(): Promise<DataStores> {
   };
   return {
     games: [game],
-    decisions: fixture.decisions,
+    decisions: [...fixture.decisions, ...gradedDecisions(game.id, played, now)],
     attempts: fixture.attempts,
     srsCards: fixture.cards,
     curatedProgress: [
@@ -92,7 +134,8 @@ describe('export, reset and import (M6.2)', () => {
     const outcome = parseExport(exported);
     expect(outcome.ok, outcome.ok ? '' : outcome.reason).toBe(true);
     if (!outcome.ok) return;
-    await storage.replaceAll(outcome.file.stores);
+    const ready = await gradeImport(outcome.file, gradeHere);
+    await storage.replaceAll(ready.stores);
 
     const back = await storage.readAll();
     const byId = <T extends { id: string }>(records: T[]): T[] =>
@@ -102,14 +145,88 @@ describe('export, reset and import (M6.2)', () => {
     expect(byId(back.attempts)).toEqual(byId(original.attempts));
     expect(byId(back.srsCards)).toEqual(byId(original.srsCards));
     expect(back.curatedProgress).toEqual(original.curatedProgress);
-    expect(outcome.file.settings).toEqual(SETTINGS);
-    expect(outcome.file.counts).toEqual({
+    expect(ready.settings).toEqual(SETTINGS);
+    expect(ready.leftOut).toBe(0);
+    expect(ready.counts).toEqual({
       games: 1,
-      decisions: 12,
+      decisions: original.decisions.length,
       attempts: 277,
       srsCards: 8,
       curatedProgress: 1,
     });
+  });
+
+  it('[L.11] a version 2 file leaves out the verdicts its games can give again, and only those', async () => {
+    const original = await sampleStores();
+    const file = JSON.parse(fileText(original)) as {
+      version: number;
+      stores: { decisions: { gameId: string; verdicts?: unknown; verdict?: unknown }[] };
+    };
+    expect(file.version).toBe(2);
+    const ofTheGame = file.stores.decisions.filter((d) => d.gameId === 'g-backup-1');
+    const others = file.stores.decisions.filter((d) => d.gameId !== 'g-backup-1');
+    expect(ofTheGame.length).toBeGreaterThan(0);
+    expect(others.length).toBe(12);
+    for (const d of ofTheGame) expect(Object.keys(d)).not.toContain('verdicts');
+    for (const d of ofTheGame) expect(Object.keys(d)).not.toContain('verdict');
+    // A decision whose game is not in the file keeps them: nothing could grade it again.
+    for (const d of others) expect(d.verdicts).toBeDefined();
+  });
+
+  it('[L.11] a version 1 file, every verdict in it, imports as it was without grading anything', async () => {
+    const original = await sampleStores();
+    const v1 = JSON.stringify({
+      ...buildExport(emptyStores(), SETTINGS, Date.UTC(2026, 11, 4, 12)),
+      version: 1,
+      stores: original,
+    });
+    const outcome = parseExport(v1);
+    expect(outcome.ok, outcome.ok ? '' : outcome.reason).toBe(true);
+    if (!outcome.ok) return;
+    let asked = 0;
+    const ready = await gradeImport(outcome.file, (decisions) => {
+      asked += decisions.length;
+      return gradeHere(decisions);
+    });
+    expect(asked).toBe(0);
+    expect(ready.stores.decisions).toEqual(original.decisions);
+  });
+
+  it('[L.11] a decision its game no longer holds is left out and counted, the rest graded', async () => {
+    const original = await sampleStores();
+    const file = JSON.parse(fileText(original));
+    const gameDecisions = (file.stores.decisions as { gameId: string; actionIndex: number }[])
+      .map((d, index) => ({ d, index }))
+      .filter(({ d }) => d.gameId === 'g-backup-1');
+    // One written for an answer the log does not have (a grade that outran a take-back), and one
+    // for a move past the end of the log (taken back, never made again).
+    const changed = gameDecisions[1]!.index;
+    file.stores.decisions[changed].choice = { type: 'discard', tile: '9z' };
+    const past = { ...file.stores.decisions[gameDecisions[0]!.index] };
+    past.id = 'g-backup-1:99999';
+    past.actionIndex = 99_999;
+    file.stores.decisions.push(past);
+
+    const outcome = parseExport(JSON.stringify(file));
+    expect(outcome.ok, outcome.ok ? '' : outcome.reason).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.file.leftOut).toBe(2);
+    const ready = await gradeImport(outcome.file, gradeHere);
+    expect(ready.leftOut).toBe(2);
+    expect(ready.stores.decisions).toHaveLength(original.decisions.length - 1);
+    const kept = original.decisions.filter((_d, index) => index !== changed);
+    expect(ready.stores.decisions).toEqual(kept);
+  });
+
+  it('[L.11] a grade that fails, or answers for the wrong number of decisions, rejects', async () => {
+    const outcome = parseExport(fileText(await sampleStores()));
+    if (!outcome.ok) throw new Error(outcome.reason);
+    await expect(
+      gradeImport(outcome.file, () => Promise.reject(new Error('the worker went away'))),
+    ).rejects.toThrow('the worker went away');
+    await expect(gradeImport(outcome.file, () => Promise.resolve([]))).rejects.toThrow(
+      /the coach graded 0 of game g-backup-1’s \d+ decisions/,
+    );
   });
 
   it('import replaces: records that were here and are not in the file are gone', async () => {
@@ -136,7 +253,8 @@ describe('export, reset and import (M6.2)', () => {
       'mahjong-trainer-2026-12-04.json',
     );
     const text = fileText(emptyStores());
-    expect(JSON.parse(text)).toMatchObject({ format: EXPORT_FORMAT, version: 1 });
+    expect(JSON.parse(text)).toMatchObject({ format: EXPORT_FORMAT, version: EXPORT_VERSION });
+    expect(EXPORT_VERSION).toBe(2);
     expect(text).not.toMatch(/sk-ant-/);
   });
 
@@ -169,8 +287,40 @@ describe('import refuses a bad file and says why (AC-S2)', () => {
   });
 
   it('a newer version of the app', () => {
-    const file = { ...JSON.parse(fileText(emptyStores())), version: 2 };
+    const file = { ...JSON.parse(fileText(emptyStores())), version: EXPORT_VERSION + 1 };
     expect(reason(JSON.stringify(file))).toMatch(/newer version of the app/);
+  });
+
+  it('[L.11] a decision without its verdicts whose game is not in the file', async () => {
+    const file = JSON.parse(fileText(await sampleStores()));
+    const index = file.stores.decisions.findIndex(
+      (d: { gameId: string }) => d.gameId === 'g-backup-1',
+    );
+    file.stores.games = [];
+    expect(reason(JSON.stringify(file))).toMatch(
+      new RegExp(
+        `damaged at stores\\.decisions\\[${String(index)}\\]\\.verdicts: its game, g-backup-1, is not in the file`,
+      ),
+    );
+  });
+
+  it('[L.11] a version 1 file with a decision that has no verdicts', async () => {
+    const file = JSON.parse(fileText(await sampleStores()));
+    file.version = 1;
+    expect(reason(JSON.stringify(file))).toMatch(/a version 1 file has every decision’s verdicts/);
+  });
+
+  it('[L.11] a decision with its verdicts but not its grade', async () => {
+    const file = JSON.parse(fileText(await sampleStores()));
+    const index = file.stores.decisions.findIndex(
+      (d: { verdicts?: unknown }) => d.verdicts !== undefined,
+    );
+    delete file.stores.decisions[index].verdict;
+    expect(reason(JSON.stringify(file))).toMatch(
+      new RegExp(
+        `damaged at stores\\.decisions\\[${String(index)}\\]\\.verdict: a decision has both its verdicts and its grade, or neither`,
+      ),
+    );
   });
 
   it('a damaged record names where', async () => {

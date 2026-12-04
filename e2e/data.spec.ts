@@ -10,6 +10,7 @@ import {
   evidence,
   expectAccessible,
   playToEnd,
+  readStore,
   seedDatabase,
   startCoached,
   storeCounts,
@@ -111,10 +112,25 @@ test('AC-S1: export, reset, then import gives back the same data and settings, a
 }) => {
   const errors = consoleErrors(page);
   const before = await setUp(page, true);
+  const decisionsBefore = await readStore(page, 'decisions');
 
   const path = await exportFile(page, before);
   const text = readFileSync(path, 'utf8');
   expect(text).not.toContain(TEST_KEY);
+  // [L.11] Version 2: the played game's decisions are in the file without their verdicts (Import
+  // grades them again); the fixture's, whose games are not in the file, keep theirs.
+  const exported = JSON.parse(text) as {
+    version: number;
+    stores: { games: { id: string }[]; decisions: { gameId: string; verdicts?: unknown }[] };
+  };
+  expect(exported.version).toBe(2);
+  const played = exported.stores.games[0]!.id;
+  const ofTheGame = exported.stores.decisions.filter((d) => d.gameId === played);
+  expect(ofTheGame.length).toBeGreaterThan(0);
+  expect(ofTheGame.every((d) => d.verdicts === undefined)).toBe(true);
+  expect(
+    exported.stores.decisions.filter((d) => d.gameId !== played).every((d) => d.verdicts),
+  ).toBe(true);
 
   // Reset: a confirmation first, focus on the safe answer; Escape and "Keep it all" change nothing.
   await page.getByTestId('data-reset').click();
@@ -166,6 +182,9 @@ test('AC-S1: export, reset, then import gives back the same data and settings, a
   await expect(page.getByTestId('data-result')).toBeFocused();
 
   expect(await storeCounts(page)).toEqual(before);
+  // [L.11] Every decision is back exactly as it was stored in play: the coach worker graded the
+  // game's decisions again, verdicts, tables and all.
+  expect(await readStore(page, 'decisions')).toEqual(decisionsBefore);
   await checked(page, 'tileset-high-contrast');
   await checked(page, 'bot-level-hard');
   await expect(page.getByTestId('claude-key-status')).toContainText('No key is set');
@@ -189,6 +208,92 @@ test('AC-S1: export, reset, then import gives back the same data and settings, a
     .click();
   await expect(page.getByTestId('review-summary')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('timeline-item').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+/**
+ * **[L.11]** A version 2 file's games are graded again in the coach worker, one game at a time,
+ * with the progress said, before the learner is asked; a decision its game no longer holds is left
+ * out and the confirmation says so.
+ */
+test('[L.11] a version 2 file is graded again game by game, and a stale decision is left out', async ({
+  page,
+}) => {
+  const errors = consoleErrors(page);
+  const before = await setUp(page, true);
+  const path = await exportFile(page, before);
+  interface Decision {
+    id: string;
+    gameId: string;
+    actionIndex: number;
+    verdicts?: unknown;
+  }
+  const file = JSON.parse(readFileSync(path, 'utf8')) as {
+    stores: { games: { id: string }[]; decisions: Decision[] };
+  };
+  const game = file.stores.games[0]!;
+  const ofTheGame = file.stores.decisions.filter((d) => d.gameId === game.id);
+  // The one game twenty-one times over, each copy with its own decisions.
+  const COPIES = 20;
+  for (let n = 1; n <= COPIES; n++) {
+    const id = `${game.id}-copy-${String(n)}`;
+    file.stores.games.push({ ...game, id });
+    for (const d of ofTheGame) {
+      file.stores.decisions.push({ ...d, gameId: id, id: `${id}:${String(d.actionIndex)}` });
+    }
+  }
+  // A grade written for a move the log no longer has (it outran a take-back).
+  file.stores.decisions.push({
+    ...ofTheGame[0]!,
+    id: `${game.id}:99999`,
+    actionIndex: 99_999,
+  });
+
+  // Every progress line the page shows, however briefly.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (globalThis as { progressSeen?: string[] }).progressSeen = seen;
+    new MutationObserver(() => {
+      const line = document.querySelector('[data-testid="data-progress"]')?.textContent?.trim();
+      if (line !== undefined && seen.at(-1) !== line) seen.push(line);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  await pick(page, 'twenty-one-games.json', JSON.stringify(file));
+
+  await expect(page.getByTestId('import-confirm')).toBeVisible({ timeout: 60_000 });
+  const seen = await page.evaluate(
+    () => (globalThis as { progressSeen?: string[] }).progressSeen ?? [],
+  );
+  expect(seen.at(-1)).toBe(
+    `Checking the file: grading game ${String(COPIES + 1)} of ${String(COPIES + 1)}…`,
+  );
+  expect(seen.every((line) => /^Checking the file: grading game \d+ of 21…$/.test(line))).toBe(
+    true,
+  );
+  await expect(page.getByTestId('data-progress')).toHaveCount(0);
+  await expect(page.getByTestId('import-summary')).toContainText('21 games');
+  await expect(page.getByTestId('import-left-out')).toHaveText(
+    'One graded move no longer matches its game, so it is left out; Review grades that move again.',
+  );
+  await expectAccessible(page);
+  await evidence(page, 'L.11', 'import-confirm-left-out');
+  await page.getByTestId('import-yes').click();
+  await expect(page.getByTestId('data-result')).toContainText('Imported 21 games');
+
+  const counts = await storeCounts(page);
+  expect(counts['games']).toBe(21);
+  expect(counts['decisions']).toBe(before['decisions']! + COPIES * ofTheGame.length);
+  // Each copy's decisions carry the verdicts its original was given in play.
+  const stored = await readStore(page, 'decisions');
+  const original = stored.filter((d) => (d as unknown as Decision).gameId === game.id);
+  const copy = stored.filter((d) => (d as unknown as Decision).gameId === `${game.id}-copy-7`);
+  const verdictsOf = (records: { id: string }[]) =>
+    records
+      .map((d) => d as unknown as Decision)
+      .sort((a, b) => a.actionIndex - b.actionIndex)
+      .map((d) => d.verdicts);
+  expect(verdictsOf(copy)).toEqual(verdictsOf(original));
+  expect(verdictsOf(original).every((v) => Array.isArray(v))).toBe(true);
   expect(errors).toEqual([]);
 });
 

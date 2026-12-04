@@ -14,26 +14,36 @@
  * - ids are unique per store, as IndexedDB keys will be.
  *
  * A file from a newer version of the app is refused rather than guessed at.
+ *
+ * **[L.11] Two steps.** {@link parseExport} checks the file, synchronously. A version 2 file
+ * leaves out the verdicts of every decision whose game it holds (`backup.ts`), so
+ * {@link gradeImport} then grades those again from their games, in the coach worker, one game at a
+ * time, before the learner is asked. A version 1 file has every verdict, and passes through it
+ * unchanged. A decision that no longer matches its game's log (a grade written after a take-back
+ * had cut it) cannot be graded again: it is left out and counted, and Review grades that move
+ * afresh, as it would have anyway.
  */
 
 import type { BotLevel } from '@contracts/actions';
 
+import type { Decision } from '@coach/decisions.js';
 import { DRILL_SOURCES, DRILL_TYPES } from '@coach/drill.js';
 import type { DrillQuestion } from '@coach/drill.js';
 import { questionProblems } from '@coach/drill-grade.js';
 import { positionSchema } from '@coach/curated.js';
 import { positionProblems } from '@coach/position.js';
 import type { Position } from '@coach/position.js';
-import type { Grade, VerdictKind } from '@coach/verdict.js';
+import type { Grade, Verdict, VerdictKind } from '@coach/verdict.js';
 import { z } from '@coach/zod.js';
 
 import { SETTING_CHOICES, settingProblem } from '@core/settings/settings.service';
 
 import { replayGame } from '@features/game/table/game-log';
+import type { GameLog } from '@features/game/table/game-log';
 
-import { EXPORT_FORMAT, EXPORT_VERSION, MAX_IMPORT_BYTES, countsOf } from './backup';
-import type { ExportCounts, ExportFile } from './backup';
-import type { CoachMode } from './schema';
+import { EXPORT_FORMAT, EXPORT_VERSION, MAX_IMPORT_BYTES, countsOf, hasVerdicts } from './backup';
+import type { ExportCounts, ExportFile, ExportStores, ExportedDecision } from './backup';
+import type { CoachMode, DecisionRecord, GameRecord } from './schema';
 import type { DataStores } from './storage.service';
 
 export { MAX_IMPORT_BYTES };
@@ -146,17 +156,31 @@ const game = z.looseObject({
     .optional(),
 });
 
-const decision = z.looseObject({
-  id,
-  gameId: id,
-  actionIndex: count,
-  kind: z.string().min(1),
-  choice: z.looseObject({ type: z.string() }),
-  verdicts: z.array(verdict).max(10),
-  verdict: verdict.nullable(),
-  cardId: id.optional(),
-  at: time,
-});
+/**
+ * **[L.11]** `verdicts` and `verdict` together, or (version 2, for a decision whose game is in the
+ * file) neither: then Import grades the decision again from its game.
+ */
+const decision = z
+  .looseObject({
+    id,
+    gameId: id,
+    actionIndex: count,
+    kind: z.string().min(1),
+    choice: z.looseObject({ type: z.string() }),
+    verdicts: z.array(verdict).max(10).optional(),
+    verdict: verdict.nullable().optional(),
+    cardId: id.optional(),
+    at: time,
+  })
+  .superRefine((value, context) => {
+    if ((value.verdicts === undefined) !== (value.verdict === undefined)) {
+      context.addIssue({
+        code: 'custom',
+        path: [value.verdicts === undefined ? 'verdicts' : 'verdict'],
+        message: 'a decision has both its verdicts and its grade, or neither',
+      });
+    }
+  });
 
 const attempt = z.looseObject({
   id,
@@ -225,15 +249,48 @@ const file = z.looseObject({
   }),
 });
 
-export type ParseOutcome = { ok: true; file: ParsedExport } | { ok: false; reason: string };
+export type ParseOutcome = { ok: true; file: CheckedExport } | { ok: false; reason: string };
 
-export interface ParsedExport {
+/**
+ * A file that passed every check. Its decisions may still need their verdicts: {@link gradeImport}
+ * turns it into a {@link ParsedExport}.
+ */
+export interface CheckedExport {
   exportedAt: string;
   /** The stored settings object, as the file had it; `SettingsService.replace` migrates it. */
   settings: Record<string, unknown>;
+  /** As the file had them, less the decisions in {@link leftOut}. */
+  stores: ExportStores;
+  /** **[L.11]** Decisions that no longer match their game's log, so cannot be graded again. */
+  leftOut: number;
+}
+
+/** A file ready to replace this browser's data: every record as it will be stored. */
+export interface ParsedExport {
+  exportedAt: string;
+  settings: Record<string, unknown>;
   stores: DataStores;
   counts: ExportCounts;
+  leftOut: number;
 }
+
+/** **[L.11]** One game's decisions in, their verdicts out, in order: the coach worker's `gameVerdicts`. */
+export type GradeDecisions = (decisions: Decision[]) => Promise<Verdict[][]>;
+
+/** The game a replayed log came from, as `replayGame` wants it. */
+function replay(record: GameRecord): GameLog {
+  return replayGame({
+    gameId: record.id,
+    seed: record.seed,
+    length: record.config.length,
+    humanSeat: record.humanSeat,
+    botLevel: record.config.botLevel,
+    actions: record.actions,
+  });
+}
+
+/** The same answer, compared as Review compares a stored record with its log (`decisionsOf`). */
+const sameChoice = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** `stores.games[3].seed` from a zod path. */
 function pathOf(path: readonly PropertyKey[]): string {
@@ -289,6 +346,7 @@ export function parseExport(text: string, byteLength = text.length): ParseOutcom
     };
   }
   const { stores } = parsed.data as unknown as ExportFile;
+  const version = parsed.data.version;
 
   // [S08, A30] Every setting must be one this build can use: a tile set it does not draw reached
   // every tile and broke the board. A retired Claude model is the one exception — it falls back to
@@ -327,31 +385,121 @@ export function parseExport(text: string, byteLength = text.length): ParseOutcom
     }
   }
 
+  // [L.11] A decision without its verdicts is graded again from its game, so its game must be in
+  // the file; and only a version 2 file leaves verdicts out.
+  const gameIds = new Set(stores.games.map((record) => record.id));
+  for (const [index, record] of stores.decisions.entries()) {
+    if (hasVerdicts(record)) continue;
+    const problem =
+      version < 2
+        ? 'a version 1 file has every decision’s verdicts'
+        : gameIds.has(record.gameId)
+          ? null
+          : `its game, ${record.gameId}, is not in the file, so it cannot be graded again`;
+    if (problem !== null) {
+      return {
+        ok: false,
+        reason: `This export is damaged at stores.decisions[${String(index)}].verdicts: ${problem}. Nothing was changed.`,
+      };
+    }
+  }
+  const ungraded = new Map<string, ExportedDecision[]>();
+  for (const record of stores.decisions) {
+    if (hasVerdicts(record)) continue;
+    const list = ungraded.get(record.gameId) ?? [];
+    list.push(record);
+    ungraded.set(record.gameId, list);
+  }
+
+  // Every game replays, and each decision to grade again is one its log holds.
+  const stale = new Set<ExportedDecision>();
   for (const [index, record] of stores.games.entries()) {
+    let log: GameLog;
     try {
-      replayGame({
-        gameId: record.id,
-        seed: record.seed,
-        length: record.config.length,
-        humanSeat: record.humanSeat,
-        botLevel: record.config.botLevel,
-        actions: record.actions,
-      });
+      log = replay(record);
     } catch (error) {
       return {
         ok: false,
         reason: `This export is damaged at stores.games[${String(index)}]: ${error instanceof Error ? error.message : String(error)} Nothing was changed.`,
       };
     }
+    const toGrade = ungraded.get(record.id);
+    if (toGrade === undefined) continue;
+    const chosen = new Map(log.decisions.map((entry) => [entry.actionIndex, entry.chosen]));
+    for (const stub of toGrade) {
+      const answer = chosen.get(stub.actionIndex);
+      if (answer === undefined || !sameChoice(answer, stub.choice)) stale.add(stub);
+    }
   }
 
+  const kept: ExportStores = {
+    ...stores,
+    decisions: stores.decisions.filter((record) => hasVerdicts(record) || !stale.has(record)),
+  };
   return {
     ok: true,
     file: {
       exportedAt: parsed.data.exportedAt,
       settings: parsed.data.settings,
-      stores,
-      counts: countsOf(stores),
+      stores: kept,
+      leftOut: stale.size,
     },
+  };
+}
+
+/**
+ * **[L.11]** Give every decision of a checked file its verdicts: those the file left out are
+ * graded again from their games by `grade`, one game at a time (`onProgress` after each), each
+ * decision exactly as the game graded it when it was played. A file with every verdict passes
+ * through unchanged. Rejects if a grade fails; nothing has been changed by then.
+ */
+export async function gradeImport(
+  file: CheckedExport,
+  grade: GradeDecisions,
+  onProgress: (gamesDone: number, gamesToGrade: number) => void = () => undefined,
+): Promise<ParsedExport> {
+  const byGame = new Map<string, ExportedDecision[]>();
+  for (const record of file.stores.decisions) {
+    if (hasVerdicts(record)) continue;
+    const list = byGame.get(record.gameId) ?? [];
+    list.push(record);
+    byGame.set(record.gameId, list);
+  }
+
+  const graded = new Map<ExportedDecision, DecisionRecord>();
+  const games = file.stores.games.filter((record) => byGame.has(record.id));
+  for (const [done, record] of games.entries()) {
+    onProgress(done, games.length);
+    const stubs = byGame.get(record.id)!;
+    const asked = new Map(replay(record).decisions.map((entry) => [entry.actionIndex, entry]));
+    const decisions: Decision[] = stubs.map((stub) => {
+      const entry = asked.get(stub.actionIndex)!;
+      return { view: entry.view, options: entry.options, chosen: entry.chosen };
+    });
+    const verdicts = await grade(decisions);
+    if (verdicts.length !== stubs.length) {
+      throw new Error(
+        `the coach graded ${String(verdicts.length)} of game ${record.id}’s ${String(stubs.length)} decisions`,
+      );
+    }
+    for (const [index, stub] of stubs.entries()) {
+      const list = verdicts[index]!;
+      graded.set(stub, { ...stub, verdicts: list, verdict: list[0] ?? null });
+    }
+  }
+  if (games.length > 0) onProgress(games.length, games.length);
+
+  const stores: DataStores = {
+    ...file.stores,
+    decisions: file.stores.decisions.map((record) =>
+      hasVerdicts(record) ? record : graded.get(record)!,
+    ),
+  };
+  return {
+    exportedAt: file.exportedAt,
+    settings: file.settings,
+    stores,
+    counts: countsOf(stores),
+    leftOut: file.leftOut,
   };
 }

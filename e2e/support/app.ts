@@ -259,6 +259,24 @@ export async function storeCounts(page: Page): Promise<Record<string, number>> {
   });
 }
 
+/** **[L.11]** Every record of one store, from the browser's own IndexedDB, sorted by id. */
+export async function readStore(page: Page, name: string): Promise<{ id: string }[]> {
+  return page.evaluate(async (store) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('mahjong-trainer');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const records = await new Promise<{ id: string }[]>((resolve, reject) => {
+      const all = db.transaction(store, 'readonly').objectStore(store).getAll();
+      all.onsuccess = () => resolve(all.result as { id: string }[]);
+      all.onerror = () => reject(all.error);
+    });
+    db.close();
+    return records.sort((a, b) => a.id.localeCompare(b.id));
+  }, name);
+}
+
 /**
  * A screenshot for the sprint's evidence folder, when `EVIDENCE_DIR` is set; nothing otherwise.
  * JPEG at CSS pixels, one per project: evidence is for reading, not diffing (the S05 review).

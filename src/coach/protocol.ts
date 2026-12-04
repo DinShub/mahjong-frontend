@@ -47,9 +47,9 @@ import { analyzeWaits, gradeWaits } from './waits.js';
 
 /**
  * Bumped when a method's shape changes, so a stale worker is detectable. [S05] 2: drills.
- * [S06] 3: `gameDecision` and `hint`.
+ * [S06] 3: `gameDecision` and `hint`. [L.11] 4: `gameVerdicts`.
  */
-export const COACH_API_VERSION = 3;
+export const COACH_API_VERSION = 4;
 
 export interface DiscardQuestion {
   view: PlayerView;
@@ -102,6 +102,11 @@ export interface CoachApi {
   grade(params: { question: DrillQuestion; answer: DrillAnswer }): DrillResult;
   /** **[M4.2, M4.5]** A game decision's verdicts, explanation and the card a mistake makes. */
   gameDecision(params: { decision: Decision }): GameDecisionResult;
+  /**
+   * **[L.11]** One game's decisions graded at once, verdicts only, in the order given: what an
+   * import rebuilds for a file that left them out. Each is exactly `gameDecision`'s `verdicts`.
+   */
+  gameVerdicts(params: { decisions: Decision[] }): Verdict[][];
   /** **[M4.3]** The best move from the learner's view, and what it would be graded. */
   hint(params: { view: PlayerView; options: Action[] }): Hint;
 }
@@ -189,6 +194,8 @@ export function createCoachHandlers(env: CoachEnvironment): CoachApi {
     problem: ({ id }) => problemById(id),
     grade: ({ question, answer }) => gradeDrill(question, answer),
     gameDecision: ({ decision }) => gradeGameDecision(decision),
+    gameVerdicts: ({ decisions }) =>
+      decisions.map((decision) => gradeGameDecision(decision).verdicts),
     hint: (question) => hintFor(question),
   };
 }
