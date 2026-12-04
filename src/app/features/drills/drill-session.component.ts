@@ -35,6 +35,8 @@ import { tileName } from '@shared/tiles/tile-names';
 
 import { ScoringFormComponent } from './answer/scoring-form.component';
 import { WaitsPickerComponent } from './answer/waits-picker.component';
+import { DrillRunStore } from './drill-run';
+import type { DrillRunSnapshot, KeptPhase } from './drill-run';
 import { DrillService, itemFromCard, itemFromProblem } from './drill.service';
 import type { SessionItem } from './drill.service';
 import { DefenseMapComponent } from './feedback/defense-map.component';
@@ -51,6 +53,15 @@ function sourceOf(spec: SessionSpec): DrillSource {
   return spec.source === 'problem' ? 'generated' : spec.source;
 }
 
+/** The session's own address, as one string: what a kept run must match to be resumed. */
+function sessionKey(spec: SessionSpec): string {
+  return new URLSearchParams(sessionQuery(spec)).toString();
+}
+
+function isKept(phase: Phase): phase is KeptPhase {
+  return phase === 'answering' || phase === 'graded' || phase === 'done';
+}
+
 /**
  * A drill session (M3.5–M3.8, M3.12): one problem at a time on the position board, answered the
  * way its type asks, then graded by the coach worker and explained — the coach's bubble, and the
@@ -64,6 +75,11 @@ function sourceOf(spec: SessionSpec): DrillSource {
  * **Keyboard and screen reader** (AC-D8): every answer is buttons and form fields; focus moves to
  * the result's heading when an answer is graded and back to the problem's heading on *Next*; and
  * the result is announced in a polite live region.
+ *
+ * **Back comes back** (L.8, A34, AC-D9): the session's place is kept for this history entry
+ * (`drill-run.ts`), so leaving (for Settings from a Claude failure, or for any other page) and pressing
+ * Back, or reloading, stands on the same problem with the same score; a graded answer shows its
+ * result again. A fresh visit starts at the first problem, as before.
  */
 @Component({
   selector: 'mj-drill-session',
@@ -81,7 +97,12 @@ function sourceOf(spec: SessionSpec): DrillSource {
     WaitsPickerComponent,
     WaitsTableComponent,
   ],
-  host: { '[attr.data-testid]': '"drill-session"', '[attr.data-phase]': 'phase()' },
+  providers: [DrillRunStore],
+  host: {
+    '[attr.data-testid]': '"drill-session"',
+    '[attr.data-phase]': 'phase()',
+    '[attr.data-resumed]': 'resumed()',
+  },
   template: `
     <main class="mj-page drill-page">
       <header class="top">
@@ -432,6 +453,7 @@ export class DrillSessionComponent implements OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly settings = inject(SettingsService);
   private readonly injector = inject(Injector);
+  private readonly runs = inject(DrillRunStore);
 
   // The query, bound by the router (`withComponentInputBinding`).
   readonly source = input<string>();
@@ -475,6 +497,12 @@ export class DrillSessionComponent implements OnDestroy {
   /** Why a generated session has fewer problems than it was asked for, if it does. */
   protected readonly restNote = signal<string | null>(null);
   private readonly setTitle = signal<string | null>(null);
+  /** Whether this session came back from its kept place (Back, Forward or a reload). */
+  protected readonly resumed = signal(false);
+  /** Whether a generated session's rest has come back, or failed: a kept run says so. */
+  private restSettled = true;
+  /** Set when the page goes: a save that lands later goes to the kept run, not the screen. */
+  private destroyed = false;
 
   /** Bumped by every load, so an answer from a session the page has left is dropped. */
   private token = 0;
@@ -586,10 +614,14 @@ export class DrillSessionComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.token++;
   }
 
   protected runAgain(): void {
+    // The same URL, so the same history entry: its kept run has to go, or the load would stand
+    // on the summary again.
+    this.runs.discard();
     void this.load(this.spec());
   }
 
@@ -626,6 +658,12 @@ export class DrillSessionComponent implements OnDestroy {
       });
       return;
     }
+    // L.8: Back, Forward or a reload of this entry stands where the learner left it.
+    const kept = this.runs.resume(sessionKey(spec));
+    if (kept !== null) {
+      this.restore(spec, kept, token);
+      return;
+    }
     try {
       switch (spec.source) {
         case 'generated': {
@@ -637,33 +675,9 @@ export class DrillSessionComponent implements OnDestroy {
             this.focusAfterRender(() => this.stateHeading());
             return;
           }
-          this.begin(first.map(itemFromProblem), spec.length);
-          if (spec.length > 1) {
-            this.rest = this.drills
-              .generate(seed, spec.type, spec.difficulty, spec.length)
-              .then((all) => {
-                if (token !== this.token) return;
-                this.items.update((have) => [
-                  ...have,
-                  ...all.slice(have.length).map((p, i) => itemFromProblem(p, have.length + i)),
-                ]);
-                // The generator may come back short when its hand budget runs out.
-                this.total.set(Math.max(this.items().length, Math.min(all.length, spec.length)));
-                if (all.length < spec.length) {
-                  this.restNote.set(
-                    `The generator found ${String(all.length)} of ${String(spec.length)} problems at this difficulty before its budget of hands ran out, so this session is shorter.`,
-                  );
-                }
-              })
-              .catch((error: unknown) => {
-                if (token !== this.token) return;
-                this.total.set(this.items().length);
-                const text = error instanceof Error ? error.message : String(error);
-                this.restNote.set(
-                  `The rest of the session could not be made, so it ends here. (${text})`,
-                );
-              });
-          }
+          this.restSettled = spec.length <= 1;
+          this.begin(spec, first.map(itemFromProblem), spec.length);
+          if (spec.length > 1) this.makeRest(spec, seed, token);
           return;
         }
         case 'mistakes': {
@@ -674,8 +688,10 @@ export class DrillSessionComponent implements OnDestroy {
             this.focusAfterRender(() => this.stateHeading());
             return;
           }
+          // The cards as dealt are what is kept: once one is answered it is no longer due, so
+          // asking again would deal a different session.
           const items = due.slice(0, spec.length).map(itemFromCard);
-          this.begin(items, items.length);
+          this.begin(spec, items, items.length);
           return;
         }
         case 'curated': {
@@ -686,13 +702,13 @@ export class DrillSessionComponent implements OnDestroy {
             return;
           }
           this.setTitle.set(set.title);
-          this.begin(set.items, set.items.length);
+          this.begin(spec, set.items, set.items.length);
           return;
         }
         case 'problem': {
           const problem = await this.drills.problem(spec.problem);
           if (token !== this.token) return;
-          this.begin([itemFromProblem(problem, 0)], 1);
+          this.begin(spec, [itemFromProblem(problem, 0)], 1);
           return;
         }
       }
@@ -721,6 +737,9 @@ export class DrillSessionComponent implements OnDestroy {
     this.saveError.set(null);
     this.restNote.set(null);
     this.setTitle.set(null);
+    this.lastAnswer.set(null);
+    this.resumed.set(false);
+    this.restSettled = true;
     this.rest = null;
   }
 
@@ -729,11 +748,97 @@ export class DrillSessionComponent implements OnDestroy {
     this.phase.set('error');
   }
 
-  private begin(items: SessionItem[], total: number): void {
+  private begin(spec: SessionSpec, items: SessionItem[], total: number): void {
     this.items.set(items);
     this.total.set(total);
     this.index.set(0);
     this.phase.set('answering');
+    this.runs.start(sessionKey(spec), this.snapshot('answering'));
+  }
+
+  /**
+   * The rest of a generated session, made while the learner works (AC-D4). The generator may
+   * come back short when its hand budget runs out, or fail; either way the session says so.
+   */
+  private makeRest(
+    spec: Extract<SessionSpec, { source: 'generated' }>,
+    seed: string,
+    token: number,
+  ): void {
+    this.restSettled = false;
+    this.rest = this.drills
+      .generate(seed, spec.type, spec.difficulty, spec.length)
+      .then((all) => {
+        if (token !== this.token) return;
+        this.items.update((have) => [
+          ...have,
+          ...all.slice(have.length).map((p, i) => itemFromProblem(p, have.length + i)),
+        ]);
+        this.total.set(Math.max(this.items().length, Math.min(all.length, spec.length)));
+        if (all.length < spec.length) {
+          this.restNote.set(
+            `The generator found ${String(all.length)} of ${String(spec.length)} problems at this difficulty before its budget of hands ran out, so this session is shorter.`,
+          );
+        }
+        this.restSettled = true;
+        this.persist();
+      })
+      .catch((error: unknown) => {
+        if (token !== this.token) return;
+        this.total.set(this.items().length);
+        const text = error instanceof Error ? error.message : String(error);
+        this.restNote.set(`The rest of the session could not be made, so it ends here. (${text})`);
+        this.restSettled = true;
+        this.persist();
+      });
+  }
+
+  /**
+   * Stand where a kept run stood (L.8). A graded answer shows its result again, with no
+   * announcement and no focus move: nothing new happened. Claude's panel starts empty (A10).
+   */
+  private restore(spec: SessionSpec, kept: DrillRunSnapshot, token: number): void {
+    const graded = kept.phase === 'graded';
+    this.items.set(kept.items);
+    this.total.set(kept.total);
+    this.index.set(kept.index);
+    this.answered.set(kept.answered);
+    this.result.set(graded ? kept.result : null);
+    this.lastAnswer.set(graded ? kept.answer : null);
+    this.saved.set(kept.saved);
+    this.saveError.set(kept.saveError);
+    this.restNote.set(kept.restNote);
+    this.setTitle.set(kept.setTitle);
+    this.restSettled = kept.restSettled;
+    this.resumed.set(true);
+    this.phase.set(kept.phase);
+    if (!kept.restSettled && spec.source === 'generated' && spec.seed !== null) {
+      this.makeRest(spec, spec.seed, token);
+    }
+  }
+
+  private snapshot(phase: KeptPhase): DrillRunSnapshot {
+    const graded = phase === 'graded';
+    return {
+      items: this.items(),
+      total: this.total(),
+      index: this.index(),
+      phase,
+      answered: this.answered(),
+      result: graded ? this.result() : null,
+      answer: graded ? this.lastAnswer() : null,
+      saved: this.saved(),
+      saveError: this.saveError(),
+      restNote: this.restNote(),
+      restSettled: this.restSettled,
+      setTitle: this.setTitle(),
+    };
+  }
+
+  /** Keep the session's place, when it stands somewhere it can come back to. */
+  private persist(): void {
+    const phase = this.phase();
+    if (isKept(phase)) this.runs.save(this.snapshot(phase));
   }
 
   // ---------------------------------------------------------------------------
@@ -796,17 +901,32 @@ export class DrillSessionComponent implements OnDestroy {
       `${result.correct ? 'Right.' : 'Not quite.'} ${voiceLine(result.verdict)}`,
     );
     this.focusAfterRender(() => this.resultHeading());
+    this.persist();
+    const runId = this.runs.runId;
+    const index = this.index();
 
+    let outcome: { carded: boolean; saveError: string | null };
     try {
       const recorded = await this.drills.record(item, sourceOf(spec), answer, result);
-      if (token !== this.token) return;
-      const carded = recorded.card !== null && item.card === null;
-      this.answered.update((a) => a.map((entry, i) => (i === slot ? { ...entry, carded } : entry)));
-      this.saved.set(true);
+      outcome = { carded: recorded.card !== null && item.card === null, saveError: null };
     } catch (error) {
-      if (token !== this.token) return;
-      this.saveError.set(`This answer could not be saved in this browser: ${String(error)}`);
+      outcome = {
+        carded: false,
+        saveError: `This answer could not be saved in this browser: ${String(error)}`,
+      };
     }
+    if (token !== this.token) {
+      // L.8: the learner left while the answer was being saved. The kept place was written before
+      // the save; it gets the save's outcome now, so Back shows what really happened.
+      if (this.destroyed && runId !== null) this.runs.settleLate(runId, slot, index, outcome);
+      return;
+    }
+    this.answered.update((a) =>
+      a.map((entry, i) => (i === slot ? { ...entry, carded: outcome.carded } : entry)),
+    );
+    if (outcome.saveError === null) this.saved.set(true);
+    else this.saveError.set(outcome.saveError);
+    this.persist();
   }
 
   protected async next(): Promise<void> {
@@ -834,11 +954,13 @@ export class DrillSessionComponent implements OnDestroy {
     this.index.set(nextIndex);
     this.phase.set('answering');
     this.focusAfterRender(() => this.problemHeading());
+    this.persist();
   }
 
   /** The summary, announced, with focus on its heading. */
   private finish(): void {
     this.phase.set('done');
+    this.persist();
     const note = this.restNote();
     this.announcement.set(
       `Session done: ${String(this.rightCount())} of ${String(this.answered().length)} right.${note === null ? '' : ` ${note}`}`,

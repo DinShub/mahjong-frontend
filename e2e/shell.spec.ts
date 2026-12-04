@@ -59,6 +59,15 @@ test.describe('routes', () => {
     await page.goto('/privacy');
     await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible();
     await expect(page.getByTestId('privacy-stored')).toContainText('in this browser');
+    // L.8 (A34): what the tab keeps for Back, and that Reset and Import clear it
+    // (`e2e/resume.spec.ts` holds the claim itself).
+    for (const words of [
+      'session storage',
+      'which decision you had open',
+      'clear the drill places',
+    ]) {
+      await expect(page.getByTestId('privacy-tab-place')).toContainText(words);
+    }
     await expect(page.getByTestId('privacy-sent')).toContainText('Without a Claude key, nothing.');
     await expect(page.getByTestId('privacy-sent')).toContainText('No analytics, no cookies');
     for (const words of ['Export', 'Reset everything', 'Forget key']) {

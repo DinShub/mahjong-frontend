@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { Location } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import type { OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -21,11 +30,38 @@ import { ReplayStore } from '@features/replay/replay.store';
 import { ClaudeCoachComponent } from '@shared/coach/claude-coach.component';
 import { CoachBubbleComponent } from '@shared/coach/coach-bubble.component';
 import { BackLinkComponent } from '@shared/nav/back-link.component';
+import { readHistoryState, writeHistoryState } from '@shared/nav/history-state';
 
 import { GRADE_ORDER, cursorBefore, moveLabel, summarize, timeline } from './review-summary';
 import type { TimelineEntry } from './review-summary';
 
 type Phase = 'loading' | 'missing' | 'unfinished' | 'failed' | 'ready';
+
+/** **[L.8, A34]** The history-state key holding where this entry's review stood. */
+export const REVIEW_STATE_KEY = 'mjReview';
+
+/** Where a review stood: the decision on the board and the two toggles. */
+export interface ReviewPlace {
+  game: string;
+  decision: number | null;
+  mistakesOnly: boolean;
+  showAll: boolean;
+}
+
+/** A kept place for `game`, or `null`: another game's, or nothing that reads as one. */
+export function reviewPlaceFor(value: unknown, game: string): ReviewPlace | null {
+  if (value === null || typeof value !== 'object') return null;
+  const place = value as Partial<ReviewPlace>;
+  if (place.game !== game) return null;
+  const decision = place.decision;
+  if (decision != null && !Number.isInteger(decision)) return null;
+  return {
+    game,
+    decision: decision ?? null,
+    mistakesOnly: place.mistakesOnly === true,
+    showAll: place.showAll === true,
+  };
+}
 
 /**
  * Review (M4.7, `SPEC.md` §7.4, A8): a finished game, every decision graded.
@@ -41,6 +77,11 @@ type Phase = 'loading' | 'missing' | 'unfinished' | 'failed' | 'ready';
  * The game is replayed from its stored action list (`replayGame`); a decision the game did not get
  * round to grading is graded now and stored (AC-G3). Only a game that is over is reviewed: one still
  * being played is resumed instead, so *Show all hands* can never show a live opponent's hand.
+ *
+ * **Back comes back** (L.8, A34, AC-R6): the selected decision, *Mistakes only* and *Show all
+ * hands* are kept in the history entry's state, so leaving (for Settings from a Claude failure, or
+ * for any other page) and pressing Back, or reloading, opens on them again. A fresh visit opens on the
+ * first slip, as before.
  */
 @Component({
   selector: 'mj-review',
@@ -128,7 +169,7 @@ type Phase = 'loading' | 'missing' | 'unfinished' | 'failed' | 'ready';
                   type="checkbox"
                   data-testid="mistakes-only"
                   [checked]="mistakesOnly()"
-                  (change)="mistakesOnly.set($any($event.target).checked)"
+                  (change)="setMistakesOnly($any($event.target).checked)"
                 />
                 <span>Mistakes only</span>
               </label>
@@ -452,6 +493,8 @@ export class ReviewComponent implements OnInit {
   private readonly storage = inject(StorageService);
   private readonly coach = inject(GameCoachService);
   private readonly replay = inject(ReplayStore);
+  private readonly location = inject(Location);
+  private destroyed = false;
 
   /** The game's id, from the route (`withComponentInputBinding`) or set directly in a test. */
   readonly id = input.required<string>();
@@ -542,6 +585,12 @@ export class ReviewComponent implements OnInit {
         });
   });
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+    });
+  }
+
   ngOnInit(): void {
     void this.load();
   }
@@ -552,12 +601,35 @@ export class ReviewComponent implements OnInit {
     this.selected.set(entry.record.actionIndex);
     this.replay.pause();
     this.replay.seek(cursorBefore(log, entry.record.actionIndex));
+    this.remember();
   }
 
   protected setShowAll(on: boolean): void {
     this.showAll.set(on);
     const seat = this.log()?.humanSeat ?? 0;
     this.replay.setViewer(on ? 'all' : seat);
+    this.remember();
+  }
+
+  protected setMistakesOnly(on: boolean): void {
+    this.mistakesOnly.set(on);
+    this.remember();
+  }
+
+  /** Keep where the review stands in this history entry (L.8), for Back and a reload. */
+  private remember(): void {
+    if (this.phase() !== 'ready') return;
+    const place: ReviewPlace = {
+      game: this.id(),
+      decision: this.selected(),
+      mistakesOnly: this.mistakesOnly(),
+      showAll: this.showAll(),
+    };
+    try {
+      writeHistoryState(this.location, REVIEW_STATE_KEY, place);
+    } catch {
+      // No history to write to: Back has nothing to come back to, and the review still works.
+    }
   }
 
   protected gradeWord(grade: Grade): string {
@@ -578,8 +650,11 @@ export class ReviewComponent implements OnInit {
   }
 
   private async load(): Promise<void> {
+    // Read now, while this entry is the current one: the loading below can outlast the page.
+    const placed = readHistoryState(this.location, REVIEW_STATE_KEY);
     try {
       const record = await this.storage.getGame(this.id());
+      if (this.destroyed) return;
       if (record === undefined) {
         this.phase.set('missing');
         return;
@@ -598,15 +673,25 @@ export class ReviewComponent implements OnInit {
         actions: record.actions,
       });
       const decisions = await this.coach.decisionsOf(log);
+      // Left while loading: the current history entry is another page's, so write nothing.
+      if (this.destroyed) return;
       this.log.set(log);
       this.decisions.set(decisions);
       this.replay.open(log);
       this.replay.setViewer(record.humanSeat);
       this.phase.set('ready');
-      // Open on the first slip, the reason to be here; or on the first decision.
-      const first =
-        timeline(log, decisions).find((entry) => entry.fault) ?? timeline(log, decisions)[0];
+      const entries = timeline(log, decisions);
+      // L.8: Back, Forward or a reload of this entry opens where the review stood.
+      const place = reviewPlaceFor(placed, record.id);
+      if (place !== null) {
+        this.mistakesOnly.set(place.mistakesOnly);
+        if (place.showAll) this.setShowAll(true);
+      }
+      const kept = entries.find((entry) => entry.record.actionIndex === place?.decision);
+      // Otherwise open on the first slip, the reason to be here; or on the first decision.
+      const first = kept ?? entries.find((entry) => entry.fault) ?? entries[0];
       if (first !== undefined) this.select(first);
+      else this.remember();
     } catch (error) {
       this.error.set(error instanceof Error ? error.message : String(error));
       this.phase.set('failed');

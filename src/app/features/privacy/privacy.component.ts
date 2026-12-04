@@ -9,7 +9,9 @@ import { BackLinkComponent } from '@shared/nav/back-link.component';
  * One page, linked from Settings and from Home's footer: what is stored and where, what leaves the
  * browser and when, and how to export, reset and forget the key. Every sentence here is a claim the
  * app is tested for — the network (`e2e/network.spec.ts`, AC-C6), the key (`e2e/claude.spec.ts`,
- * AC-C5), the CSP (`e2e/csp.spec.ts`) — so the page and the tests change together.
+ * AC-C5), the CSP (`e2e/csp.spec.ts`), the tab's kept places (`e2e/resume.spec.ts`: session
+ * storage only, cleared by Reset everything; `core/storage/data-replaced.spec.ts`: in every open
+ * tab) — so the page and the tests change together.
  *
  * No ToS and no cookie banner: there are no accounts, no cookies and no analytics (A9).
  */
@@ -36,6 +38,14 @@ import { BackLinkComponent } from '@shared/nav/back-link.component';
           review cards and your curated-set results are kept in this browser's own storage
           (IndexedDB). Your settings are kept in this browser too, in its local storage. There is no
           account and no server holding a copy: another browser or device starts empty.
+        </p>
+        <p data-testid="privacy-tab-place">
+          So that Back returns you to where you were, the tab keeps your place. In a drill session
+          that is its problems and your answers so far, in the tab's own session storage; in a
+          review, only which decision you had open, with the tab's history. Closing the tab forgets
+          both, though a browser that reopens or duplicates a tab brings them back with it.
+          <i>Reset everything</i> and <i>Import</i> clear the drill places, in every open tab, and
+          local storage notes when you last did either, so that no place from before comes back.
         </p>
         <p>
           The first time there is something to keep — a game, a drill answer, an imported file — the

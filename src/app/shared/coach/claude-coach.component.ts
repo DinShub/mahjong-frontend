@@ -40,7 +40,8 @@ let nextId = 0;
  *   none (A10, §10.6).
  * - **Ask the coach** is a chat about this one position. The conversation lives in this component
  *   and nowhere else — not in storage, not in the URL — so it is gone when the learner moves to
- *   another problem or leaves the screen (§8.3).
+ *   another problem or leaves the screen (§8.3). The screen itself comes back on Back (L.8, A34);
+ *   this panel comes back empty, with *Explain* offered again.
  * - **With no key, nothing renders** (§8.1: no nagging).
  *
  * A failure (§8.5) shows its sentence where the answer would have been, with a link to Settings
@@ -88,12 +89,14 @@ let nextId = 0;
                     <p>
                       {{ failure.message }}
                       @if (failure.settingsLink) {
-                        <!-- Leaving ends this drill or review: neither resumes on Back yet (S07
-                             review C2, SPEC §4.8). The link says so rather than surprise. -->
+                        <!-- L.8 (A34): the drill session and the review both come back on Back,
+                             to the same problem or decision; this panel starts empty (A10). -->
                         <a routerLink="/settings" data-testid="claude-settings-link"
                           >Open Settings</a
                         >
-                        <span class="leaves">(this leaves the screen)</span>
+                        <span class="back-note" data-testid="claude-settings-back"
+                          >(Back returns here)</span
+                        >
                       }
                     </p>
                     @if (failure.detail; as detail) {
@@ -234,7 +237,7 @@ let nextId = 0;
       margin-inline-start: 6px;
     }
 
-    .error .leaves {
+    .error .back-note {
       margin-inline-start: 4px;
       font-weight: 400;
       color: var(--muted);
