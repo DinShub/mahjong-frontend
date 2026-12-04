@@ -139,11 +139,33 @@ describe('audit gate', () => {
     expect(run({ list })).toEqual([expect.stringContaining('has no guard')]);
   });
 
-  it("the shipped list's runtime guards hold against today's src/", () => {
+  it('passes an empty list after its date: it excuses nothing, so nothing falls due', () => {
+    const empty: List = { until: '2027-03-01', runtime: [], dev: [] };
+    expect(run({ all: report(), prod: report(), list: empty, today: '2027-03-02' })).toEqual([]);
+    // …but the first entry added to it meets the stale date at once.
+    expect(
+      run({
+        all: report(advisory('ws', 'GHSA-new')),
+        prod: report(),
+        list: { ...empty, dev: [{ package: 'ws', ids: ['GHSA-new'], reason: 'dev server' }] },
+        today: '2027-03-02',
+      }),
+    ).toEqual([expect.stringContaining('due for review on 2027-03-01')]);
+  });
+
+  it('still needs a well-formed date on an empty list', () => {
+    const undated = { runtime: [], dev: [] } as unknown as List;
+    expect(run({ all: report(), prod: report(), list: undated })).toEqual([
+      expect.stringContaining('has no `until` date'),
+    ]);
+  });
+
+  it('the shipped list is well-formed: a date, and a guard on every runtime entry (L.9: none)', () => {
     const list = JSON.parse(
       readFileSync(fileURLToPath(new URL('../../audit-allowlist.json', import.meta.url)), 'utf8'),
     ) as List;
-    expect(list.runtime.length).toBeGreaterThan(0);
+    expect(list.until).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(Array.isArray(list.runtime) && Array.isArray(list.dev)).toBe(true);
     for (const entry of list.runtime) expect(entry.guard, entry.package).not.toBe('');
   });
 });

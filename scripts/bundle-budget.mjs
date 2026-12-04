@@ -6,8 +6,9 @@
  * `angular.json`'s `initial` budget measures the eagerly loaded chunks, raw. That is not the
  * number the spec sets: every screen is a lazy route, so what a first visit to a screen downloads
  * is the initial chunks *and* that route's chunk, with everything each imports statically. This
- * reads the build's own chunk graph — esbuild's metafile, `dist/frontend/stats.json`, which the
- * production configuration writes (`statsJson`) — and, for each route (each lazily loaded
+ * reads the build's own chunk graph — esbuild's metafile, `dist/frontend/browser-stats.json`, which
+ * the production configuration writes (`statsJson`; Angular 19 named it `stats.json`, see
+ * {@link STATS_FILES}) — and, for each route (each lazily loaded
  * `*.component.ts` under `src/app/features/`), follows it from `src/main.ts`, the polyfills and the
  * route's component through every static import, gzips each file the build wrote, and fails when
  * any route reaches the budget. A lazy import (another route, the Claude SDK, the import parser)
@@ -33,6 +34,12 @@ export const REQUIRED_ROUTES = [
   'src/app/features/home/home.component.ts',
   'src/app/features/game/game.component.ts',
 ];
+
+/**
+ * **[L.9]** Where the metafile is, newest name first: Angular 22's builder writes
+ * `browser-stats.json` (one per platform); Angular 19 wrote `stats.json`. Same esbuild format.
+ */
+export const STATS_FILES = ['browser-stats.json', 'stats.json'];
 
 /** The home route: kept for the one-route measurement a caller may still ask for. */
 export const ROUTE_ENTRY = REQUIRED_ROUTES[0];
@@ -123,10 +130,10 @@ const kb = (bytes) => `${(bytes / 1000).toFixed(1)} KB`;
 
 function main() {
   const dist = join(process.cwd(), 'dist', 'frontend');
-  const stats = join(dist, 'stats.json');
-  if (!existsSync(stats)) {
+  const stats = STATS_FILES.map((name) => join(dist, name)).find((path) => existsSync(path));
+  if (stats === undefined) {
     console.error(
-      `No ${stats}: build with the production configuration first (it writes the chunk graph).`,
+      `No ${STATS_FILES.join(' or ')} in ${dist}: build with the production configuration first (it writes the chunk graph).`,
     );
     process.exit(1);
   }

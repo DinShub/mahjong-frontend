@@ -20,16 +20,15 @@
     "importHelpers": true,
     "target": "ES2022",
     "module": "ES2022",
-    "baseUrl": "./",
     "paths": {
-      "@core/*": ["src/app/core/*"],
-      "@features/*": ["src/app/features/*"],
-      "@shared/*": ["src/app/shared/*"],
-      "@contracts": ["src/contracts/index.ts"],
-      "@contracts/*": ["src/contracts/*"],
-      "@engine/*": ["src/engine/*"],
-      "@bots/*": ["src/bots/*"],
-      "@coach/*": ["src/coach/*"]
+      "@core/*": ["./src/app/core/*"],
+      "@features/*": ["./src/app/features/*"],
+      "@shared/*": ["./src/app/shared/*"],
+      "@contracts": ["./src/contracts/index.ts"],
+      "@contracts/*": ["./src/contracts/*"],
+      "@engine/*": ["./src/engine/*"],
+      "@bots/*": ["./src/bots/*"],
+      "@coach/*": ["./src/coach/*"]
     }
   },
   "angularCompilerOptions": {

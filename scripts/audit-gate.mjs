@@ -2,9 +2,11 @@
 /**
  * The dependency audit gate (TASKS M6.9; audit cards OPS-04 and TEST-05; SPEC.md A29).
  *
- * `npm audit --audit-level=high` alone cannot be a gate here: the Angular 19 tree carries advisories
- * that only an Angular major upgrade clears (A29), so it would fail every run and be ignored — the
- * state CI was in before M6, `continue-on-error: true`. This gate fails on what is *new* instead:
+ * `npm audit --audit-level=high` alone could not be a gate in S08: the Angular 19 tree carried
+ * advisories that only an Angular major upgrade cleared (A29), so it would have failed every run and
+ * been ignored — the state CI was in before M6, `continue-on-error: true`. This gate fails on what is
+ * *new* instead. **[L.9]** Angular 22 cleared every one of them and the list is empty, so today any
+ * high or critical advisory fails CI until it is fixed or listed here with its reason:
  *
  * - every high or critical advisory must be listed in `audit-allowlist.json`, with its reason;
  * - a **runtime** entry (an advisory in the shipped bundle) carries a `guard`, a pattern for the API
@@ -89,9 +91,11 @@ export function check({ all, prod, list, today, sources }) {
     }
   }
 
+  // [L.9] An empty list excuses nothing, so it has nothing to fall due. The date still has to be
+  // well-formed, so the first entry added later meets a stale date at once and sets a new one.
   if (typeof list.until !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(list.until)) {
     problems.push('audit-allowlist.json has no `until` date (YYYY-MM-DD).');
-  } else if (today > list.until) {
+  } else if (listed.size > 0 && today > list.until) {
     problems.push(
       `audit-allowlist.json was due for review on ${list.until}: review every entry, then move the date.`,
     );

@@ -9,7 +9,7 @@ The specs live in the parent `mahjong-app` repo: `SPEC.md` (the product and its 
 `TASKS.md` (the task list, M0…M6). The multiplayer client this repo used to be is frozen at the tag
 `v1-multiplayer-final`; its server, `mahjong-backend`, is retired.
 
-Angular 19, **standalone components only**, **signals** for state, `OnPush` everywhere.
+Angular 22, **standalone components only**, **signals** for state, `OnPush` everywhere.
 
 ## Quick start
 
