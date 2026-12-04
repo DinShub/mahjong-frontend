@@ -169,6 +169,8 @@ let nextId = 0;
     .claude {
       display: grid;
       gap: 12px;
+      /* A grid item in the drill result and the review card: let it shrink to the column. */
+      min-width: 0;
       padding: 16px 18px;
       border-radius: 26px;
       background: var(--card);
@@ -268,8 +270,14 @@ let nextId = 0;
       gap: 8px;
     }
 
+    /*
+     * width: 0 drops the field's intrinsic width (its default 20 characters, in its font), which
+     * was the panel's min-content: at 360 px it was the whole card, and Linux's wider metrics pushed
+     * the page into a sideways scroll in CI. It still fills the row through flex.
+     */
     input {
       flex: 1;
+      width: 0;
       min-width: 0;
       min-height: 44px;
       padding: 0 14px;

@@ -33,6 +33,19 @@ async function answerEfficiency(page: Page): Promise<void> {
   await expect(page.getByTestId('drill-result')).toBeVisible();
 }
 
+/**
+ * The page does not scroll sideways. [S07] At 360 px on Linux the panel's question field held the
+ * card at its full width, the page overflowed, and every click on the panel missed (CI run
+ * 47347316835). Windows' narrower metrics hid it locally, so the check is here, where CI runs it.
+ */
+async function expectNoSideScroll(page: Page, where: string): Promise<void> {
+  const { scroll, client } = await page.evaluate(() => ({
+    scroll: document.scrollingElement?.scrollWidth ?? 0,
+    client: document.documentElement.clientWidth,
+  }));
+  expect(scroll, `sideways scroll on ${where}`).toBeLessThanOrEqual(client);
+}
+
 /** Every console message, of every type, for the key check. */
 function allConsole(page: Page): string[] {
   const out: string[] = [];
@@ -142,6 +155,7 @@ test.describe('Explain and Ask the coach (M5.5, M5.6, AC-C1, AC-C2)', () => {
     // The template is on screen before Claude says a word, and stays (A10).
     const template = page.getByTestId('drill-result').getByTestId('coach-in-numbers');
     await expect(template).toBeVisible();
+    await expectNoSideScroll(page, 'a drill result with the Claude panel');
     await page.getByTestId('claude-explain').click();
     await expect(page.getByTestId('claude-answer').first()).toHaveText(
       'The tile you cut was one of your best connectors.\n\nKeep the 4p next time.',
@@ -202,6 +216,7 @@ test.describe('Explain and Ask the coach (M5.5, M5.6, AC-C1, AC-C2)', () => {
 
     const card = page.getByTestId('review-card');
     await expect(card.getByTestId('coach-grade')).toContainText('Mistake');
+    await expectNoSideScroll(page, 'a review card with the Claude panel');
     await card.getByTestId('claude-explain').click();
     await expect(card.getByTestId('claude-answer')).toHaveText('You broke a good shape there.');
     await expect(card.getByTestId('coach-say')).toBeVisible();
