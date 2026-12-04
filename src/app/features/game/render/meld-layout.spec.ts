@@ -117,6 +117,66 @@ describe('layoutMeld', () => {
     expect(faceUp).toContain('0s');
   });
 
+  it('takes the called copy out by its index, or by its face when the index does not match', () => {
+    // A red five called as `0p` sits at index 2 here; the index is wrong in the second meld.
+    const right: MeldWire = {
+      type: 'pon',
+      tiles: ['5p', '5p', '0p'] as TileStr[],
+      calledTile: '0p' as TileStr,
+      calledIndex: 2,
+      from: 3,
+    };
+    expect(layoutMeld(right, 0).map((column) => column.tiles[0])).toEqual(['0p', '5p', '5p']);
+    expect(layoutMeld({ ...right, calledIndex: 0 }, 0).map((column) => column.tiles[0])).toEqual([
+      '0p',
+      '5p',
+      '5p',
+    ]);
+    expect(layoutMeld({ ...right, calledIndex: null }, 0).map((column) => column.tiles[0])).toEqual(
+      ['0p', '5p', '5p'],
+    );
+  });
+
+  /**
+   * A malformed payload (a meld "from" its owner, no called tile, a called tile that is not in the
+   * meld, too few tiles) must still draw: the right number of columns and no throw, so one bad meld
+   * cannot take the board down.
+   */
+  it('still draws a malformed meld, column for column', () => {
+    const fromOwner: MeldWire = { ...PON, from: 0 };
+    expect(rotatedIndex(fromOwner, 0)).toBe(0);
+    expect(layoutMeld(fromOwner, 0)).toHaveLength(3);
+
+    const noCalledTile = layoutMeld({ ...PON, calledTile: null, from: 2 }, 0);
+    expect(noCalledTile.map((column) => column.tiles[0])).toEqual(['7p', null, '7p']);
+
+    const strangerTile = layoutMeld({ ...PON, calledTile: '1z' as TileStr, from: 2 }, 0);
+    expect(strangerTile.map((column) => column.tiles[0])).toEqual(['7p', '1z', '7p']);
+
+    const short = layoutMeld({ ...CHI, tiles: ['3m'] as TileStr[], from: 1 }, 0);
+    expect(short).toEqual([{ tiles: ['3m'], rotated: true }]);
+
+    const shortAnkan = layoutMeld(
+      { type: 'ankan', tiles: [] as TileStr[], calledTile: null, calledIndex: null, from: null },
+      0,
+    );
+    expect(shortAnkan.map((column) => column.tiles[0])).toEqual([null, null, null, null]);
+
+    const kan: MeldWire = {
+      type: 'shouminkan',
+      tiles: ['7p', '7p'] as TileStr[],
+      calledTile: null,
+      calledIndex: null,
+      from: 2,
+    };
+    const thinKan = layoutMeld(kan, 0);
+    expect(thinKan).toHaveLength(3);
+    expect(thinKan[1]).toEqual({ tiles: [null, '7p'], rotated: true });
+    expect(thinKan[2]).toEqual({ tiles: [null], rotated: false });
+    const strangerKan = layoutMeld({ ...kan, calledTile: '1z' as TileStr }, 0);
+    expect(strangerKan[1]).toEqual({ tiles: ['1z', '7p'], rotated: true });
+  });
+
   it('lays out every meld in every recorded game without losing a tile', () => {
     for (const fixture of loadAllFixtures()) {
       for (const seat of fixture.final.players) {

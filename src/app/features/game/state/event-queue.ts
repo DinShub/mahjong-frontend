@@ -147,10 +147,6 @@ export class EventQueue {
     this.drain();
   }
 
-  destroy(): void {
-    this.clear();
-  }
-
   private startCatchUp(keepHolds: boolean): void {
     // A catch-up that ignores holds subsumes one that respects them, never the other way round.
     const next = this.catchingUp ? this.catchUpKeepsHolds && keepHolds : keepHolds;

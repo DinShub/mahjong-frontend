@@ -4,7 +4,14 @@ import type { Action } from '@contracts/actions';
 import type { Prompt } from '@contracts/views';
 
 import { loadAllFixtures, promptsOf } from '../state/fixtures';
-import { ACTION_KINDS, actionSlots, discardTiles, riichiTiles, variantTiles } from './action-slots';
+import {
+  ACTION_KINDS,
+  actionSlots,
+  discardTiles,
+  riichiTiles,
+  variantLabel,
+  variantTiles,
+} from './action-slots';
 
 function promptOf(options: Action[]): Prompt {
   return { promptId: 'p', seat: 0, options, deadline: 0, bankRemaining: 20 };
@@ -84,8 +91,49 @@ describe('actionSlots', () => {
 
   it('shows the tiles a call variant is made of', () => {
     expect(variantTiles({ type: 'chi', tiles: ['3m', '4m'] })).toEqual(['3m', '4m']);
+    expect(variantTiles({ type: 'pon', tiles: ['0p', '5p'] })).toEqual(['0p', '5p']);
     expect(variantTiles({ type: 'shouminkan', tile: '3p' })).toEqual(['3p']);
+    expect(variantTiles({ type: 'discard', tile: '9s', riichi: true })).toEqual(['9s']);
+    expect(variantTiles({ type: 'ankan', kind: 4 })).toEqual([]);
     expect(variantTiles({ type: 'ron' })).toEqual([]);
+  });
+
+  it('names each call variant for the chooser', () => {
+    expect(variantLabel({ type: 'chi', tiles: ['3m', '4m'] })).toBe('chi 3m 4m');
+    expect(variantLabel({ type: 'pon', tiles: ['0p', '5p'] })).toBe('pon 0p 5p');
+    expect(variantLabel({ type: 'shouminkan', tile: '3p' })).toBe('kan 3p');
+    expect(variantLabel({ type: 'ankan', kind: 4 })).toBe('concealed kan 4');
+    expect(variantLabel({ type: 'discard', tile: '9s', riichi: true })).toBe('riichi, discard 9s');
+    expect(variantLabel({ type: 'daiminkan' })).toBe('daiminkan');
+  });
+
+  it('gives every offered kind of action its own slot, and nothing else one', () => {
+    const offered: Action[] = [
+      { type: 'ron' },
+      { type: 'tsumo' },
+      { type: 'daiminkan' },
+      { type: 'pon', tiles: ['1m', '1m'] },
+      { type: 'chi', tiles: ['2m', '3m'] },
+      { type: 'discard', tile: '9p', riichi: true },
+      { type: 'kyuushu' },
+      { type: 'pass' },
+      // Never a button: the draw and the auto-discard are the table's, an ordinary discard is
+      // the hand's.
+      { type: 'draw' },
+      { type: 'auto-discard' },
+      { type: 'discard', tile: '1m' },
+    ];
+    const slots = actionSlots(promptOf(offered));
+    expect(slots.map((slot) => [slot.kind, slot.options.map((option) => option.type)])).toEqual([
+      ['ron', ['ron']],
+      ['tsumo', ['tsumo']],
+      ['kan', ['daiminkan']],
+      ['pon', ['pon']],
+      ['chi', ['chi']],
+      ['riichi', ['discard']],
+      ['kyuushu', ['kyuushu']],
+      ['pass', ['pass']],
+    ]);
   });
 
   it('makes every option of every prompt in every recorded game reachable, and invents none', () => {

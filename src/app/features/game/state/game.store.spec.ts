@@ -402,6 +402,60 @@ describe('GameStore', () => {
     expect(store.lastAgari() ?? store.lastRyuukyoku()).not.toBeNull();
   });
 
+  it('reads safe defaults before a game, and the view’s own fields once one is attached', () => {
+    expect(store.mySeat()).toBeNull();
+    expect(store.isSpectator()).toBe(true);
+    expect(store.phase()).toBe('waiting');
+    expect(store.scores()).toEqual([0, 0, 0, 0]);
+    expect(store.players()).toEqual([]);
+    expect(store.doraIndicators()).toEqual([]);
+    expect(store.wallRemaining()).toBe(0);
+    expect(store.turn()).toBeNull();
+    expect(store.me()).toBeNull();
+    expect(store.myHand()).toEqual([]);
+    expect(store.myDrawn()).toBeNull();
+    expect(store.canAct()).toBe(false);
+
+    attachMidGame();
+    const view = FIXTURE.snapshot;
+    const mine = view.players[FIXTURE.mySeat]!;
+    expect(store.isSpectator()).toBe(false);
+    expect(store.phase()).toBe(view.phase);
+    expect(store.scores()).toEqual(view.scores);
+    expect(store.players()).toEqual(view.players.map((seat) => seat.player));
+    expect(store.doraIndicators()).toEqual(view.doraIndicators);
+    expect(store.wallRemaining()).toBe(view.wallRemaining);
+    expect(store.turn()).toBe(view.turn);
+    expect(store.me()?.seat).toBe(FIXTURE.mySeat);
+    expect(store.myHand()).toEqual(mine.hand);
+    expect(store.myDrawn()).toBe(mine.drawn);
+    // The seat's own place is position 0, the bottom of the screen.
+    expect(store.seatToPos()(FIXTURE.mySeat as Seat)).toBe(0);
+  });
+
+  it('discards the drawn tile when auto-discard is armed and nothing else is on offer', () => {
+    const seat = FIXTURE.mySeat as Seat;
+    source.view = {
+      ...FIXTURE.snapshot,
+      players: FIXTURE.snapshot.players.map((player) =>
+        player.seat === seat ? { ...player, drawn: '9s' } : player,
+      ),
+    };
+    attachMidGame();
+    store.togglePreSelection('autoTsumogiri');
+    source.prompt(
+      promptOf([
+        { type: 'discard', tile: '1m' },
+        { type: 'discard', tile: '9s', riichi: true },
+        { type: 'discard', tile: '9s' },
+      ]),
+    );
+    // The drawn tile, and not its riichi form: declaring riichi is never automatic.
+    expect(source.submitted.map((entry) => entry.action)).toEqual([
+      { type: 'discard', tile: '9s' },
+    ]);
+  });
+
   it('surfaces the last applied event for the live region', () => {
     attachMidGame();
     playAll(events.slice(0, 6));

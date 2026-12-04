@@ -211,6 +211,43 @@ describe('applyEvent', () => {
     expect(view?.players[0]?.hand).toBeNull();
   });
 
+  /**
+   * `removeMatching`: a red five and a plain five are one kind, and the table may resolve a tile to
+   * the other copy. The hand drops a copy of the same kind rather than nothing, and drops nothing
+   * when it holds no copy of that kind at all — the size still follows the event.
+   */
+  describe('a discarded tile the hand lists as its other copy', () => {
+    const seat = base.mySeat as Seat;
+    function withHand(hand: TileStr[]): PlayerView {
+      return {
+        ...base.snapshot,
+        players: base.snapshot.players.map((player) =>
+          player.seat === seat ? { ...player, hand, drawn: null, handSize: hand.length } : player,
+        ),
+      };
+    }
+    function discard(view: PlayerView, tile: TileStr): PlayerViewSeat {
+      const next = applyEvent(
+        view,
+        { t: 'discard', seat, tile, tsumogiri: false, riichi: false },
+        { tableId: 't', mySeat: seat },
+      );
+      return next!.players[seat]!;
+    }
+
+    it('drops the same kind when the exact copy is not there', () => {
+      const after = discard(withHand(['1m', '5p', '9s'] as TileStr[]), '0p' as TileStr);
+      expect(after.hand).toEqual(['1m', '9s']);
+      expect(after.handSize).toBe(2);
+    });
+
+    it('drops nothing when the hand has no tile of that kind', () => {
+      const after = discard(withHand(['1m', '5p', '9s'] as TileStr[]), '7z' as TileStr);
+      expect(after.hand).toEqual(['1m', '5p', '9s']);
+      expect(after.handSize).toBe(2);
+    });
+  });
+
   it('counts the tiles a call takes out of the hand', () => {
     const meld = (type: MeldWire['type'], count: number): MeldWire => ({
       type,
