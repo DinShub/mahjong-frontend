@@ -8,10 +8,8 @@ import { consoleErrors, expectAccessible, useSettings } from './support/app';
  */
 
 // [S06] Review and Games are built (M4.6, M4.7): `review.spec.ts`, `coached.spec.ts`.
-const PLACEHOLDERS = [
-  { path: '/progress', heading: 'Progress' },
-  { path: '/privacy', heading: 'Privacy' },
-];
+// [S07] Progress is built (M5.7, its What next): `claude.spec.ts`.
+const PLACEHOLDERS = [{ path: '/privacy', heading: 'Privacy' }];
 
 test.describe('home', () => {
   test('a first visit shows the hub, and every link leads somewhere that works', async ({
@@ -143,9 +141,11 @@ test.describe('settings from before the pivot', () => {
     const stored = await page.evaluate(
       () => JSON.parse(localStorage.getItem('mj.settings.v1') ?? '{}') as Record<string, unknown>,
     );
-    expect(stored['schemaVersion']).toBe(3);
+    expect(stored['schemaVersion']).toBe(4);
     expect(stored).not.toHaveProperty('theme');
     expect(stored['tileSet']).toBe('high-contrast');
+    // [S07] Schema 4 adds the Claude model, at its default (M5.1, A19).
+    expect(stored['claudeModel']).toBe('claude-opus-5-5');
     expect(stored['sound']).toEqual({ sfx: 0.25, voice: 0 });
     expect(errors).toEqual([]);
   });
@@ -168,7 +168,7 @@ test.describe('settings from before the pivot', () => {
     const stored = await page.evaluate(
       () => JSON.parse(localStorage.getItem('mj.settings.v1') ?? '{}') as Record<string, unknown>,
     );
-    expect(stored['schemaVersion']).toBe(3);
+    expect(stored['schemaVersion']).toBe(4);
     expect(stored).not.toHaveProperty('theme');
   });
 });

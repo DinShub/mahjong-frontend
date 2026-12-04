@@ -42,6 +42,17 @@ const pureImportGuard = {
   ],
 };
 
+/**
+ * **[S07]** zod comes from `src/coach/zod.ts`, which turns its `new Function` probe off: under the
+ * page's `script-src 'self'` that probe is a CSP violation (`SPEC.md` §4.8, TASKS M5.8).
+ */
+const zodPattern = {
+  group: ['zod', 'zod/*'],
+  message: "Import z from '@coach/zod.js' (jitless, for the CSP), not from 'zod' itself.",
+  allowTypeImports: true,
+};
+const pureAndZodGuard = { patterns: [...pureImportGuard.patterns, zodPattern] };
+
 export default tseslint.config(
   {
     ignores: [
@@ -100,6 +111,13 @@ export default tseslint.config(
     files: PURE_DIRS,
     ignores: ['src/**/*.spec.ts'],
     rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', pureAndZodGuard],
+    },
+  },
+  {
+    // The one file that imports zod itself.
+    files: ['src/coach/zod.ts'],
+    rules: {
       '@typescript-eslint/no-restricted-imports': ['error', pureImportGuard],
     },
   },
@@ -107,7 +125,13 @@ export default tseslint.config(
     // The coach worker hosts the pure code and nothing else: no Angular, no app (`SPEC.md` §5.1).
     files: ['src/workers/**/*.ts'],
     rules: {
-      '@typescript-eslint/no-restricted-imports': ['error', pureImportGuard],
+      '@typescript-eslint/no-restricted-imports': ['error', pureAndZodGuard],
+    },
+  },
+  {
+    files: ['src/app/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { patterns: [zodPattern] }],
     },
   },
   {

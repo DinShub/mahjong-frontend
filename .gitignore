@@ -47,6 +47,10 @@ Thumbs.db
 /blob-report
 /playwright/.cache
 
+# A real Anthropic key for the opt-in live run (e2e/claude-live.spec.ts, TASKS M5.12). Never committed.
+.claude-key.local
+*.key.local
+
 # The downloaded Tenhou corpus: about 1,200 games, reproducible with `npm run corpus:fetch`.
 # test/corpus/sample/ is committed so a PR run has something to replay offline.
 /test/corpus/cache/

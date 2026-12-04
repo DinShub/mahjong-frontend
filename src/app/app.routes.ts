@@ -58,14 +58,11 @@ export const routes: Routes = [
     loadComponent: () => import('@features/games/games.component').then((m) => m.GamesComponent),
   },
   {
+    // M5.7: What next (rule-based, or Claude's study summary). M6.1 adds the rest of the screen.
     path: 'progress',
     title: 'Progress · Mahjong Trainer',
-    loadComponent: placeholder,
-    data: {
-      title: 'Progress',
-      blurb: 'Accuracy per skill over your recent answers, and what to work on next.',
-      milestone: 'M6',
-    },
+    loadComponent: () =>
+      import('@features/progress/progress.component').then((m) => m.ProgressComponent),
   },
   {
     path: 'settings',
@@ -80,7 +77,7 @@ export const routes: Routes = [
     data: {
       title: 'Privacy',
       blurb:
-        'Everything you do here is stored in this browser and nowhere else. There are no accounts, no analytics and no cookies.',
+        'Everything you do here is stored in this browser. There are no accounts, no analytics and no cookies. Only if you add your own Claude key does anything leave it: what you ask Claude about (the position, your choice, the verdict, your question, or your practice numbers for a study plan) goes to Anthropic with that key.',
       milestone: 'M6',
     },
   },

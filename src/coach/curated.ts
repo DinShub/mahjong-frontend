@@ -8,7 +8,7 @@
  * an engine verdict for every item (AC-D6).
  */
 
-import { z } from 'zod';
+import { z } from './zod.js';
 
 import { isTileStr } from '@contracts/tiles.js';
 

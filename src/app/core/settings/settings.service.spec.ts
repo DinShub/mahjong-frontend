@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
+import { DEFAULT_CLAUDE_MODEL } from '@core/claude/claude-models';
+
 import {
   DEFAULT_SETTINGS,
   SETTINGS_VERSION,
@@ -58,6 +60,7 @@ describe('migrateSettings', () => {
       fastBots: false,
       botLevel: 'normal',
       coachMode: 'silent',
+      claudeModel: DEFAULT_CLAUDE_MODEL,
     });
   });
 
@@ -66,13 +69,39 @@ describe('migrateSettings', () => {
       const stored = { ...SCHEMA_2, theme };
       const migrated = migrateSettings(stored) as unknown as Record<string, unknown>;
       expect(migrated).not.toHaveProperty('theme');
-      expect(migrated).toEqual({ ...withoutTheme(stored), schemaVersion: SETTINGS_VERSION });
+      expect(migrated).toEqual({
+        ...withoutTheme(stored),
+        schemaVersion: SETTINGS_VERSION,
+        claudeModel: DEFAULT_CLAUDE_MODEL,
+      });
     }
   });
 
   it('has no theme in the current schema at all', () => {
-    expect(SETTINGS_VERSION).toBe(3);
+    expect(SETTINGS_VERSION).toBe(4);
     expect(DEFAULT_SETTINGS).not.toHaveProperty('theme');
+  });
+
+  it('M5.1: brings schema 3 up to 4 with the default Claude model, every other value intact', () => {
+    const schema3 = { ...withoutTheme(SCHEMA_2), schemaVersion: 3 };
+    expect(migrateSettings(schema3)).toEqual({
+      ...schema3,
+      schemaVersion: SETTINGS_VERSION,
+      claudeModel: 'claude-opus-5-5',
+    });
+  });
+
+  it('M5.1: keeps a stored model the app offers, and drops one it does not for the default', () => {
+    expect(migrateSettings({ claudeModel: 'claude-haiku-5-5' }).claudeModel).toBe(
+      'claude-haiku-5-5',
+    );
+    for (const junk of ['claude-opus-4-1', 'gpt-5', '', 42, null]) {
+      expect(migrateSettings({ claudeModel: junk }).claudeModel).toBe(DEFAULT_CLAUDE_MODEL);
+    }
+  });
+
+  it('M5.1: never holds the Claude key: no settings field is the key', () => {
+    expect(Object.keys(DEFAULT_SETTINGS).filter((key) => /key/i.test(key))).toEqual([]);
   });
 
   it('leaves a current object exactly as it is', () => {
@@ -138,7 +167,11 @@ describe('SettingsService over stored settings', () => {
         string,
         unknown
       >;
-      expect(stored).toEqual({ ...withoutTheme(SCHEMA_2), schemaVersion: SETTINGS_VERSION });
+      expect(stored).toEqual({
+        ...withoutTheme(SCHEMA_2),
+        schemaVersion: SETTINGS_VERSION,
+        claudeModel: DEFAULT_CLAUDE_MODEL,
+      });
     });
   }
 

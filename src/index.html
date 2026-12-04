@@ -2,6 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <!--
+      The content security policy (SPEC.md §9, OPS-03; TASKS M5.8). GitHub Pages cannot set response
+      headers, so it is a <meta> tag, which must come before anything it governs.
+      - connect-src: the site, and https://api.anthropic.com for a learner's own Claude key. Nothing else.
+      - script-src 'self' with no 'unsafe-inline': Angular's inline critical-CSS `onload` handler is
+        turned off in angular.json (`inlineCritical: false`) so that none is needed.
+      - style-src 'unsafe-inline': Angular adds each component's styles as a <style> element at run
+        time, and a static page has no per-response nonce to give them. Recorded in SPEC.md §4.8.
+      - worker-src: the coach worker is a bundled file; blob: is kept as §9 states it.
+      frame-ancestors, report-uri and sandbox are ignored in a <meta> policy, so they are not here.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.anthropic.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
     <title>Mahjong Trainer</title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />

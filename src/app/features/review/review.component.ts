@@ -2,10 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import type { OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { positionFromView } from '@coach/position.js';
 import { GRADE_WORDS, gradeTone } from '@coach/voice.js';
 import type { Grade } from '@coach/verdict.js';
 import type { TileStr } from '@contracts/tiles';
 
+import type { CoachSubject } from '@core/claude/prompt';
 import type { DecisionRecord, GameRecord } from '@core/storage/schema';
 import { StorageService } from '@core/storage/storage.service';
 
@@ -16,6 +18,7 @@ import { LENGTH_WORDS } from '@features/game/setup/setup-options';
 import { ReplayComponent } from '@features/replay/replay.component';
 import { ReplayStore } from '@features/replay/replay.store';
 
+import { ClaudeCoachComponent } from '@shared/coach/claude-coach.component';
 import { CoachBubbleComponent } from '@shared/coach/coach-bubble.component';
 import { BackLinkComponent } from '@shared/nav/back-link.component';
 
@@ -42,7 +45,13 @@ type Phase = 'loading' | 'missing' | 'unfinished' | 'failed' | 'ready';
 @Component({
   selector: 'mj-review',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BackLinkComponent, CoachBubbleComponent, ReplayComponent, RouterLink],
+  imports: [
+    BackLinkComponent,
+    ClaudeCoachComponent,
+    CoachBubbleComponent,
+    ReplayComponent,
+    RouterLink,
+  ],
   providers: [ReplayStore],
   host: { class: 'mj-review', '[attr.data-testid]': '"review"' },
   template: `
@@ -172,6 +181,10 @@ type Phase = 'loading' | 'missing' | 'unfinished' | 'failed' | 'ready';
                        efficiency grade (§6.5), and would never show if only the first did. -->
                   @for (verdict of record.verdicts; track $index) {
                     <mj-coach-bubble [verdict]="verdict" />
+                  }
+                  <!-- M5.5–M5.6: Claude under the verdicts, only with a key (A10). -->
+                  @if (claudeSubject(); as subject) {
+                    <mj-claude-coach [subject]="subject" />
                   }
                 } @else {
                   <p class="mj-card muted" data-testid="review-ungraded">
@@ -470,6 +483,28 @@ export class ReviewComponent implements OnInit {
   protected readonly selectedRecord = computed<DecisionRecord | null>(() => {
     const index = this.selected();
     return this.decisions().find((record) => record.actionIndex === index) ?? null;
+  });
+
+  /**
+   * What Claude is asked about (M5.5): the position from the learner's own view at the decision —
+   * the one the verdicts were computed from, never *Show all hands*' (A15) — the move, and every
+   * verdict on it.
+   */
+  protected readonly claudeSubject = computed<CoachSubject | null>(() => {
+    const record = this.selectedRecord();
+    const decision = this.log()?.decisions.find((d) => d.actionIndex === record?.actionIndex);
+    if (record === null || decision === undefined || record.verdicts.length === 0) return null;
+    try {
+      return {
+        context: 'game',
+        position: positionFromView(decision.view),
+        choice: `chose: ${moveLabel(record.choice)}`,
+        verdicts: record.verdicts,
+      };
+    } catch {
+      // A view with no seat or hand has no position to talk about; the verdict card still shows.
+      return null;
+    }
   });
 
   protected readonly gradeCounts = computed(() =>

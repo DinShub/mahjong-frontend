@@ -2,6 +2,8 @@ import { Injectable, computed, effect, signal } from '@angular/core';
 
 import type { BotLevel } from '@contracts/actions';
 
+import { DEFAULT_CLAUDE_MODEL, isClaudeModel } from '@core/claude/claude-models';
+import type { ClaudeModelId } from '@core/claude/claude-models';
 import { DEFAULT_LOCALE, STORAGE_KEY } from '@core/i18n/locale';
 import type { Locale } from '@core/i18n/locale';
 import type { CoachMode } from '@core/storage/schema';
@@ -54,6 +56,11 @@ export interface Settings {
   botLevel: BotLevel;
   /** **[S02]** The coach mode a new game starts in (`SPEC.md` A11). Used from M4. */
   coachMode: CoachMode;
+  /**
+   * **[M5.1]** The model every Claude request uses (`SPEC.md` A19), read on every call. The key is
+   * **not** a setting: it lives in `ClaudeKeyService`, never in this object, which an export carries.
+   */
+  claudeModel: ClaudeModelId;
 }
 
 /**
@@ -64,8 +71,10 @@ export interface Settings {
  * 3. **[D.2]** Dark Mochi is the only look (`SPEC.md` A21): `theme` is gone. A stored one loads
  *    without error and is dropped, because {@link migrateSettings} keeps only the fields listed in
  *    {@link DEFAULT_SETTINGS}; every other stored value survives (AC-S3).
+ * 4. **[M5.1]** `claudeModel`. A stored model this build does not offer (a retired one, a typo)
+ *    loads as the default rather than reaching a request that would fail with a 404.
  */
-export const SETTINGS_VERSION = 3;
+export const SETTINGS_VERSION = 4;
 
 export const DEFAULT_SETTINGS: Settings = {
   tileSet: 'traditional',
@@ -82,6 +91,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fastBots: false,
   botLevel: 'normal',
   coachMode: 'silent',
+  claudeModel: DEFAULT_CLAUDE_MODEL,
 };
 
 export { STORAGE_KEY };
@@ -108,7 +118,9 @@ export function migrateSettings(stored: unknown): Settings {
     if (key === 'sound' || key === 'schemaVersion' || !(key in raw)) continue;
     const value = raw[key];
     const nullable = key === 'reduceMotion';
-    if (
+    if (key === 'claudeModel') {
+      if (isClaudeModel(value)) merged[key] = value;
+    } else if (
       typeof value === typeof fallback ||
       (nullable && (value === null || typeof value === 'boolean'))
     ) {
@@ -156,6 +168,7 @@ export class SettingsService {
   readonly fastBots = computed(() => this._settings().fastBots);
   readonly botLevel = computed(() => this._settings().botLevel);
   readonly coachMode = computed(() => this._settings().coachMode);
+  readonly claudeModel = computed(() => this._settings().claudeModel);
 
   /** The setting wins where the player expressed one; otherwise the operating system does. */
   readonly reducedMotion = computed(

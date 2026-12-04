@@ -1,6 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
+import { RouterLink } from '@angular/router';
+
+import { ClaudeCoachService } from '@core/claude/claude-coach.service';
+import { ClaudeKeyService } from '@core/claude/claude-key.service';
+import { CLAUDE_MODELS, claudeModel } from '@core/claude/claude-models';
+import type { ClaudeModelId } from '@core/claude/claude-models';
 import { SettingsService } from '@core/settings/settings.service';
 import type { BotLevel } from '@contracts/actions';
 import type {
@@ -44,7 +50,7 @@ import { TileComponent } from '@shared/tiles/tile.component';
 @Component({
   selector: 'mj-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BackLinkComponent, FormsModule, TileComponent],
+  imports: [BackLinkComponent, FormsModule, RouterLink, TileComponent],
   host: { class: 'mj-settings', '[attr.data-testid]': '"settings"' },
   template: `
     <main>
@@ -245,6 +251,118 @@ import { TileComponent } from '@shared/tiles/tile.component';
             move is graded for its review, whichever you pick.
           </p>
         </div>
+      </section>
+
+      <!-- M5.1 (SPEC.md §8.1, A18, A19). -->
+      <section class="panel" aria-labelledby="mj-claude-heading" data-testid="claude-settings">
+        <h2 id="mj-claude-heading">Claude coach</h2>
+        <p class="hint" data-testid="claude-key-note">
+          Optional. With your own Anthropic API key, Claude can explain a verdict and answer your
+          questions about a position. The key stays in this browser and goes only to Anthropic, with
+          what you ask about: the position, your choice and its verdict, your question, or your
+          practice numbers. Requests are billed to the key's owner.
+          <a routerLink="/privacy">Privacy</a>
+        </p>
+
+        <form class="field" (submit)="$event.preventDefault(); saveKey()">
+          <label class="label" for="mj-claude-key">API key</label>
+          <div class="key-row">
+            <input
+              id="mj-claude-key"
+              class="text"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              data-testid="claude-key"
+              [placeholder]="keys.hasKey() ? 'A key is set' : 'sk-ant-…'"
+              [value]="keyDraft()"
+              (input)="keyDraft.set($any($event.target).value)"
+            />
+            <button
+              type="submit"
+              data-testid="claude-key-save"
+              [disabled]="keyDraft().trim() === ''"
+            >
+              Save key
+            </button>
+          </div>
+          <p class="hint" data-testid="claude-key-status">
+            @if (keys.hasKey()) {
+              A key is set{{
+                keys.remember() ? ', remembered on this device' : ' for this tab only'
+              }}.
+            } @else {
+              No key is set, so the app explains with its built-in templates.
+            }
+          </p>
+        </form>
+
+        <label class="check">
+          <input
+            type="checkbox"
+            [checked]="keys.remember()"
+            (change)="keys.setRemember($any($event.target).checked)"
+            data-testid="claude-remember"
+          />
+          <span>Remember on this device</span>
+        </label>
+        <p class="hint">
+          Off: the key is forgotten when you close this tab. On: it stays in this browser until you
+          forget it.
+        </p>
+
+        <div class="group">
+          <button
+            type="button"
+            data-testid="claude-test-key"
+            [disabled]="!keys.hasKey() || testing()"
+            (click)="testKey()"
+          >
+            {{ testing() ? 'Testing…' : 'Test key' }}
+          </button>
+          <button
+            type="button"
+            class="ghost"
+            data-testid="claude-forget-key"
+            [disabled]="!keys.hasKey()"
+            (click)="forgetKey()"
+          >
+            Forget key
+          </button>
+        </div>
+        @if (testResult(); as result) {
+          <p
+            class="result"
+            [class.bad]="!result.ok"
+            role="status"
+            data-testid="claude-test-result"
+            [attr.data-ok]="result.ok"
+          >
+            {{ result.text }}
+          </p>
+        }
+
+        <div class="field">
+          <span class="label" id="mj-claude-model">Model</span>
+          <div class="group" role="radiogroup" aria-labelledby="mj-claude-model">
+            @for (model of models; track model.id) {
+              <button
+                type="button"
+                class="chip"
+                role="radio"
+                [class.on]="settings.claudeModel() === model.id"
+                [attr.aria-checked]="settings.claudeModel() === model.id"
+                [attr.data-testid]="'claude-model-' + model.id"
+                (click)="chooseModel(model.id)"
+              >
+                {{ model.label }}
+              </button>
+            }
+          </div>
+          <p class="hint" data-testid="claude-model-blurb">{{ modelBlurb() }}</p>
+        </div>
+
+        <p class="hint" data-testid="claude-usage">{{ usageLine() }}</p>
       </section>
 
       <section class="panel">
@@ -498,6 +616,44 @@ import { TileComponent } from '@shared/tiles/tile.component';
     .reset {
       justify-self: start;
     }
+
+    .key-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .text {
+      flex: 1 1 14rem;
+      min-width: 0;
+      min-height: 44px;
+      padding: 0 1rem;
+      border: 2px solid var(--dots);
+      border-radius: 999px;
+      background: var(--well);
+      color: var(--plum);
+      font: 500 15px/1.2 var(--font);
+    }
+
+    .text:focus-visible {
+      outline: 3px solid var(--plum);
+      outline-offset: 2px;
+    }
+
+    .result {
+      margin: 0;
+      font-weight: 700;
+      color: var(--jade);
+    }
+
+    .result.bad {
+      color: var(--berry);
+    }
+
+    button:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
   `,
 })
 export class SettingsComponent {
@@ -570,6 +726,78 @@ export class SettingsComponent {
         return 'riichi · tanyao · honitsu';
     }
   });
+
+  // --- Claude coach (M5.1) -------------------------------------------------------------------
+
+  protected readonly keys = inject(ClaudeKeyService);
+  private readonly claude = inject(ClaudeCoachService);
+
+  protected readonly models = CLAUDE_MODELS;
+  /** What is typed in the key field. Never filled from storage: the key is not shown back. */
+  protected readonly keyDraft = signal('');
+  protected readonly testing = signal(false);
+  protected readonly testResult = signal<{ ok: boolean; text: string } | null>(null);
+
+  protected readonly modelBlurb = computed(() => claudeModel(this.settings.claudeModel()).blurb);
+
+  /** Tokens this session, and what they cost at this table's prices: an estimate (§8.1). */
+  protected readonly usageLine = computed(() => {
+    const usage = this.claude.usage();
+    if (usage.requests === 0) return 'No Claude requests yet this session.';
+    const tokens = usage.input + usage.cacheWrite + usage.cacheRead;
+    const count = (n: number): string => n.toLocaleString('en-US');
+    const cost = usage.cost < 0.01 ? 'under $0.01' : `about $${usage.cost.toFixed(2)}`;
+    return `This session: ${String(usage.requests)} ${usage.requests === 1 ? 'request' : 'requests'}, ${count(tokens)} tokens in and ${count(usage.output)} out, ${cost} (estimate).`;
+  });
+
+  /**
+   * Which *Test key* run a result belongs to. Saving or forgetting the key, or choosing another
+   * model, starts a new one: a test still out then answers for a key or model that is no longer
+   * the one shown, and its result is dropped (S07 review R4).
+   */
+  private testRun = 0;
+
+  private cancelTest(): void {
+    this.testRun++;
+    this.testing.set(false);
+  }
+
+  protected saveKey(): void {
+    const key = this.keyDraft().trim();
+    if (key === '') return;
+    this.cancelTest();
+    this.keys.set(key);
+    this.keyDraft.set('');
+    this.testResult.set(null);
+  }
+
+  protected forgetKey(): void {
+    this.cancelTest();
+    this.keys.forget();
+    this.keyDraft.set('');
+    this.testResult.set({ ok: true, text: 'The key is forgotten in this browser.' });
+  }
+
+  protected chooseModel(model: ClaudeModelId): void {
+    this.cancelTest();
+    this.settings.set('claudeModel', model);
+    this.testResult.set(null);
+  }
+
+  protected async testKey(): Promise<void> {
+    const run = ++this.testRun;
+    const model = this.settings.claudeModel();
+    this.testing.set(true);
+    this.testResult.set(null);
+    const failure = await this.claude.testKey();
+    if (run !== this.testRun) return;
+    this.testing.set(false);
+    this.testResult.set(
+      failure === null
+        ? { ok: true, text: `The key works with ${claudeModel(model).label}.` }
+        : { ok: false, text: failure.message },
+    );
+  }
 
   protected onVolume(channel: 'sfx' | 'voice', event: Event): void {
     const value = Number((event.target as HTMLInputElement).value) / 100;

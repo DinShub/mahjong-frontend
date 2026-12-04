@@ -11,6 +11,7 @@ import {
   startCoached,
   startGame,
 } from './support/app';
+import { fakeClaude, withKey } from './support/claude';
 
 /**
  * Screenshot diffs of fixed states, per platform (`SPEC.md` §4 E10, §9).
@@ -42,6 +43,10 @@ import {
  * **[S06]** Games and Review are built, so the placeholder baseline is Progress. New: the new-game
  * screen, a coach flag on the board, and a review open on its first slip. The review's date is
  * masked: it is the time the game was played.
+ *
+ * **[S07]** Progress is built, so the placeholder baseline is Privacy. Settings' Claude coach
+ * section sits below the settings shot's 1400 px, so it has its own element shot. New: that
+ * section, Progress's *What next*, and the Claude panel with a canned reply.
  */
 test.describe.configure({ mode: 'default' });
 
@@ -122,10 +127,60 @@ test('board at 360 px', async ({ page }) => {
 
 test('placeholder', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  // [S06] Games is built (M4.6); Progress is still to come (M6).
-  await page.goto('/progress');
+  // [S07] Progress is built (M5.7); Privacy is still to come (M6).
+  await page.goto('/privacy');
   await expect(page.getByTestId('placeholder')).toBeVisible();
   await snap(page, 'placeholder.png');
+});
+
+// ---------------------------------------------------------------------------------------------
+// [S07] The Claude coach: Progress's What next, and the Claude panel under a drill verdict. The
+// panel's reply is canned (`support/claude.ts`), so the picture is the same every run.
+// ---------------------------------------------------------------------------------------------
+
+test('settings claude section', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/settings');
+  const section = page.getByTestId('claude-settings');
+  await section.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(section).toHaveScreenshot('settings-claude.png', {
+    maxDiffPixelRatio: 0.01,
+    animations: 'disabled',
+  });
+});
+
+test('progress what next', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/progress');
+  await expect(page.getByTestId('rule-start')).toBeVisible();
+  await snap(page, 'progress.png');
+});
+
+test('claude panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await withKey(page);
+  await fakeClaude(page, [
+    {
+      text: 'Your cut kept the hand moving, but the 4p would have kept one more shape open.\n\nNext time, look for the tile that connects to the fewest others.',
+    },
+  ]);
+  await page.goto(
+    '/drills/play?source=generated&type=efficiency&difficulty=normal&length=1&seed=visual',
+  );
+  await expect(page.getByTestId('drill-problem')).toBeVisible({ timeout: 30_000 });
+  await page.locator('[data-testid="board-hand"] [role="button"]').first().click();
+  await page.getByTestId('claude-explain').click();
+  await expect(page.getByTestId('claude-turn')).toHaveAttribute('data-status', 'done');
+  const panel = page.getByTestId('claude-coach');
+  await panel.scrollIntoViewIfNeeded();
+  // The Explain click left the pointer over the panel; a hover state is not part of the picture.
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(panel).toHaveScreenshot('claude-panel.png', {
+    maxDiffPixelRatio: 0.01,
+    animations: 'disabled',
+  });
 });
 
 // ---------------------------------------------------------------------------------------------

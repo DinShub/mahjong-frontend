@@ -21,10 +21,13 @@ import type { ScoringAnswer, WaitsAnswer } from '@coach/verdict.js';
 import { voiceLine } from '@coach/voice.js';
 import type { TileStr } from '@contracts/tiles';
 
+import { drillChoiceText } from '@core/claude/prompt';
+import type { CoachSubject } from '@core/claude/prompt';
 import { SettingsService } from '@core/settings/settings.service';
 
 import type { HandTile } from '@features/game/render/hand.component';
 
+import { ClaudeCoachComponent } from '@shared/coach/claude-coach.component';
 import { CoachBubbleComponent } from '@shared/coach/coach-bubble.component';
 import { BackLinkComponent } from '@shared/nav/back-link.component';
 import { PositionBoardComponent } from '@shared/position-board/position-board.component';
@@ -67,6 +70,7 @@ function sourceOf(spec: SessionSpec): DrillSource {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     BackLinkComponent,
+    ClaudeCoachComponent,
     CoachBubbleComponent,
     DefenseMapComponent,
     EfficiencyTableComponent,
@@ -280,6 +284,11 @@ function sourceOf(spec: SessionSpec): DrillSource {
                       </button>
                     </div>
                   </mj-coach-bubble>
+
+                  <!-- M5.5–M5.6: Claude under the verdict, only with a key (A10). -->
+                  @if (claudeSubject(); as subject) {
+                    <mj-claude-coach [subject]="subject" />
+                  }
 
                   @if (item.curated?.item?.note; as note) {
                     <p class="mj-card note" data-testid="curated-note"><b>Note:</b> {{ note }}</p>
@@ -502,6 +511,27 @@ export class DrillSessionComponent implements OnDestroy {
     const spec = this.spec();
     if ('error' in spec || spec.source === 'mistakes') return 0;
     return this.answered().filter((a) => a.carded).length;
+  });
+
+  /** The answer the result is about, for Claude's prompt. */
+  private readonly lastAnswer = signal<DrillAnswer | null>(null);
+
+  /**
+   * What Claude is asked about (M5.5): this problem's position, the learner's answer and every
+   * verdict on it — for defense, one per pick. A new result is a new subject, so a new conversation.
+   */
+  protected readonly claudeSubject = computed<CoachSubject | null>(() => {
+    const item = this.current();
+    const result = this.result();
+    const answer = this.lastAnswer();
+    if (item === null || result === null || answer === null) return null;
+    return {
+      context: 'drill',
+      drillType: item.question.type,
+      position: item.question.position,
+      choice: drillChoiceText(answer),
+      verdicts: result.picks ?? [result.verdict],
+    };
   });
 
   protected readonly betterTile = computed<TileStr | null>(() => {
@@ -753,6 +783,7 @@ export class DrillSessionComponent implements OnDestroy {
       return;
     }
     if (token !== this.token) return;
+    this.lastAnswer.set(answer);
     this.result.set(result);
     this.saved.set(false);
     this.saveError.set(null);

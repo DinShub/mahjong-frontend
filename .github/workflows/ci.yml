@@ -86,6 +86,20 @@ jobs:
       - name: No development-only code in the build
         run: '! grep -rl "mj-mochi-showcase" dist/'
 
+      # The content security policy (SPEC §9, TASKS M5.8) is a <meta> in index.html, and the
+      # e2e suite checks it against `ng serve`. What deploys is this build, so hold it here too: the
+      # policy is in the page, and nothing in the page needs an inline script — no <script> without
+      # a src, no on*= handler (Angular's critical-CSS inlining adds one unless it is turned off).
+      - name: The content security policy holds in the build
+        env:
+          LC_ALL: C.UTF-8
+        run: |
+          html=dist/frontend/browser/index.html
+          grep -q 'http-equiv="Content-Security-Policy"' "$html"
+          grep -q "connect-src 'self' https://api.anthropic.com;" "$html"
+          ! grep -Pq '<script(?![^>]*\bsrc=)[^>]*>' "$html"
+          ! grep -Pq '<[^>]+\son[a-z]+\s*=' "$html"
+
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
