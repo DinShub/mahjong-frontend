@@ -13,6 +13,8 @@ Angular 22, **standalone components only**, **signals** for state, `OnPush` ever
 
 ## Quick start
 
+Node 22.22.3 or newer (or 24.15+), Angular 22's floor (`engines` in `package.json`).
+
 ```bash
 npm ci
 npm start                # http://localhost:4200
@@ -24,21 +26,23 @@ deals a particular seed; the same seed is the same game.
 
 ## Scripts
 
-| Script                                 | What                                                            |
-| -------------------------------------- | --------------------------------------------------------------- |
-| `npm start`                            | `ng serve` on :4200                                             |
-| `npm run build`                        | production bundle into `dist/frontend/browser/`                 |
-| `npm run typecheck`                    | `tsc --noEmit` over the app, its specs, e2e, and the pure code  |
-| `npm run lint` / `lint:fix`            | eslint (flat config, angular-eslint incl. template a11y rules)  |
-| `npm run format` / `format:check`      | prettier                                                        |
-| `npm test` / `test:watch` / `test:cov` | vitest: `app` (jsdom + Angular) and `pure` (Node) projects      |
-| `npm run e2e` / `e2e:ui`               | Playwright, the real app, three viewports, axe on every screen  |
-| `npm run corpus:fetch`                 | download the Tenhou corpus into `test/corpus/cache/` (~20 min)  |
-| `npm run corpus:gate`                  | the full conformance gate: ≥ 10 000 hands, zero divergence      |
-| `npm run bots:soak`                    | bot self-play with every engine invariant on                    |
-| `npm run build:tiles`                  | assemble `public/tiles/traditional.svg` from `vendor/`          |
-| `npm run check:tiles`                  | fail if the tile sheet has drifted from the vendored art        |
-| `npx tsx scripts/find-e2e-seeds.ts`    | play seeded games headless and report where each situation lies |
+| Script                                 | What                                                             |
+| -------------------------------------- | ---------------------------------------------------------------- |
+| `npm start`                            | `ng serve` on :4200                                              |
+| `npm run build`                        | production bundle into `dist/frontend/browser/`, then the budget |
+| `npm run check:budget`                 | each route's first-load JS under 350 KB gzip (SPEC A31)          |
+| `npm run audit:gate`                   | `npm audit` against `audit-allowlist.json` (SPEC A29)            |
+| `npm run typecheck`                    | `tsc --noEmit` over the app, its specs, e2e, and the pure code   |
+| `npm run lint` / `lint:fix`            | eslint (flat config, angular-eslint incl. template a11y rules)   |
+| `npm run format` / `format:check`      | prettier                                                         |
+| `npm test` / `test:watch` / `test:cov` | vitest: `app` (jsdom + Angular) and `pure` (Node) projects       |
+| `npm run e2e` / `e2e:ui`               | Playwright, the real app, three viewports, axe on every screen   |
+| `npm run corpus:fetch`                 | download the Tenhou corpus into `test/corpus/cache/` (~20 min)   |
+| `npm run corpus:gate`                  | the full conformance gate: ≥ 10 000 hands, zero divergence       |
+| `npm run bots:soak`                    | bot self-play with every engine invariant on                     |
+| `npm run build:tiles`                  | assemble `public/tiles/traditional.svg` from `vendor/`           |
+| `npm run check:tiles`                  | fail if the tile sheet has drifted from the vendored art         |
+| `npx tsx scripts/find-e2e-seeds.ts`    | play seeded games headless and report where each situation lies  |
 
 ## Layout
 

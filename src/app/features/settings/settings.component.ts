@@ -2,6 +2,7 @@ import type { ElementRef } from '@angular/core';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   Injector,
   afterNextRender,
   computed,
@@ -34,7 +35,6 @@ import { COACH_MODES } from '@features/game/setup/setup-options';
 
 import {
   MAX_IMPORT_BYTES,
-  buildExport,
   countsOf,
   describeCounts,
   exportFileName,
@@ -576,9 +576,6 @@ function takeStashedResult(): DataMessage | null {
               Exported {{ when(pending.exportedAt) }}: {{ describe(pending.counts) }}, and its
               settings.
             </p>
-            @if (leftOutLine(pending.leftOut); as line) {
-              <p data-testid="import-left-out">{{ line }}</p>
-            }
             <p>Everything in this browser now is replaced by it. Your Claude key stays as it is.</p>
           </div>
           <div class="group">
@@ -1029,10 +1026,11 @@ export class SettingsComponent {
   private readonly storage = inject(StorageService);
   private readonly coach = inject(CoachService);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly dataResult = viewChild<ElementRef<HTMLElement>>('dataResult');
 
   protected readonly dataBusy = signal(false);
-  /** **[L.11]** While an import grades its games again: "Grading game 3 of 12…". */
+  /** **[L.11]** While an import checks its games: "Checking the file: game 3 of 12…". */
   protected readonly dataProgress = signal<string | null>(null);
   /** The last action's result; one kept over a language reload is shown again (see {@link report}). */
   protected readonly dataMessage = signal<DataMessage | null>(takeStashedResult());
@@ -1082,7 +1080,10 @@ export class SettingsComponent {
     this.dataMessage.set(null);
     try {
       const now = Date.now();
-      const stores = await this.storage.readAll();
+      const [stores, { buildExport }] = await Promise.all([
+        this.storage.readAll(),
+        import('@core/storage/backup-export'),
+      ]);
       const file = buildExport(stores, this.settings.settings(), now);
       const blob = new Blob([JSON.stringify(file)], { type: 'application/json' });
       // [S08] Said now, not on the day the file is needed: Import would refuse it (A30, L.11).
@@ -1099,7 +1100,7 @@ export class SettingsComponent {
         tooLarge
           ? {
               ok: false,
-              text: `${exported} But the file is ${String(Math.round(blob.size / 1_048_576))} MB, more than Import reads back (${String(MAX_IMPORT_BYTES / 1_048_576)} MB), so it cannot restore this data yet.`,
+              text: `${exported} But the file is ${String(Math.round(blob.size / 1_048_576))} MiB, more than Import reads back (${String(MAX_IMPORT_BYTES / 1_048_576)} MiB), so it cannot restore this data.`,
             }
           : { ok: true, text: exported },
       );
@@ -1116,8 +1117,9 @@ export class SettingsComponent {
   /**
    * A file was picked: check all of it before anything changes (AC-S2). A file that passes opens
    * the confirmation; one that does not says why, and nothing changes. **[L.11]** Between the two,
-   * the decisions a version 2 file left ungraded are graded again in the coach worker, one game at
-   * a time, with the progress said; a grade that fails refuses the file like any other problem.
+   * every game is replayed and the decisions a version 2 file left without verdicts are graded
+   * again in the coach worker, one game at a time, with the progress said; a game that fails
+   * refuses the file like any other problem, by name. **[S09 review]** Leaving Settings stops it.
    */
   protected async pickFile(input: HTMLInputElement): Promise<void> {
     const picked = input.files?.[0];
@@ -1126,48 +1128,43 @@ export class SettingsComponent {
     if (picked === undefined) return;
     this.dataBusy.set(true);
     this.dataMessage.set(null);
-    let stage: 'read' | 'grade' = 'read';
+    const stop = new AbortController();
+    const unlisten = this.destroyRef.onDestroy(() => stop.abort());
     try {
-      const { gradeImport, parseExport } = await import('@core/storage/backup-import');
+      const { checkGames, parseExport } = await import('@core/storage/backup-import');
       // A file far too big to be an export is refused by its size, without reading it.
       const text = tooLargeToImport(picked.size) ? '' : await picked.text();
-      const outcome = parseExport(text, picked.size);
-      if (!outcome.ok) {
-        this.report({ ok: false, text: outcome.reason });
-        return;
-      }
-      stage = 'grade';
-      const ready = await gradeImport(
-        outcome.file,
-        (decisions) => this.coach.call('gameVerdicts', { decisions }),
-        (done, of) => {
-          this.dataProgress.set(
-            `Checking the file: grading game ${String(Math.min(done + 1, of))} of ${String(of)}…`,
+      const parsed = parseExport(text, picked.size);
+      const outcome = !parsed.ok
+        ? parsed
+        : await checkGames(
+            parsed.file,
+            (decisions) => this.coach.call('gameVerdicts', { decisions }),
+            {
+              signal: stop.signal,
+              onProgress: (done, of) => {
+                this.dataProgress.set(
+                  `Checking the file: game ${String(Math.min(done + 1, of))} of ${String(of)}…`,
+                );
+              },
+            },
           );
-        },
-      );
-      this.pendingImport.set(ready);
+      if (outcome.ok) this.pendingImport.set(outcome.file);
+      else this.report({ ok: false, text: outcome.reason });
     } catch (error) {
+      if (stop.signal.aborted) return;
       const why = error instanceof Error ? error.message : String(error);
       this.report({
         ok: false,
-        text:
-          stage === 'read'
-            ? `The file could not be read, so nothing was changed. (${why})`
-            : `The file's games could not be graded again, so nothing was changed. Try again. (${why})`,
+        text: `The file could not be read, so nothing was changed. (${why})`,
       });
     } finally {
-      this.dataProgress.set(null);
-      this.dataBusy.set(false);
+      unlisten();
+      if (!stop.signal.aborted) {
+        this.dataProgress.set(null);
+        this.dataBusy.set(false);
+      }
     }
-  }
-
-  /** **[L.11]** "2 old moves that no longer match their games are left out", or nothing. */
-  protected leftOutLine(leftOut: number): string | null {
-    if (leftOut === 0) return null;
-    return leftOut === 1
-      ? 'One graded move no longer matches its game, so it is left out; Review grades that move again.'
-      : `${leftOut.toLocaleString('en-US')} graded moves no longer match their games, so they are left out; Review grades those moves again.`;
   }
 
   /** *Replace everything*: the stores in one transaction, then the settings (AC-S1). */

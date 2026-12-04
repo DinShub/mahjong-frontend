@@ -12,7 +12,7 @@ import { tablePlayers } from '@features/game/table/local-table';
 
 import { TileComponent } from '@shared/tiles/tile.component';
 
-import { buildExport } from './backup';
+import { buildExport } from './backup-export';
 import { parseExport } from './backup-import';
 import { emptyStores } from './storage.service';
 

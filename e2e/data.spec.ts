@@ -212,42 +212,64 @@ test('AC-S1: export, reset, then import gives back the same data and settings, a
 });
 
 /**
- * **[L.11]** A version 2 file's games are graded again in the coach worker, one game at a time,
- * with the progress said, before the learner is asked; a decision its game no longer holds is left
- * out and the confirmation says so.
+ * **[L.11]** A version 2 file's games are checked in turn, the decisions it left without verdicts
+ * graded again in the coach worker, with the progress said, before the learner is asked. **[S09
+ * review]** A decision its game's log no longer holds (a grade that outran a take-back) keeps its
+ * verdicts in the file and comes back as it was; a decision without verdicts that its log does not
+ * hold refuses the file, by name. Nothing is ever left out (A30).
  */
-test('[L.11] a version 2 file is graded again game by game, and a stale decision is left out', async ({
+test('[L.11] a version 2 file is checked game by game; a stale decision comes back whole, a bad one refuses the file', async ({
   page,
 }) => {
   const errors = consoleErrors(page);
   const before = await setUp(page, true);
-  const path = await exportFile(page, before);
   interface Decision {
     id: string;
     gameId: string;
     actionIndex: number;
     verdicts?: unknown;
   }
+  const game = (await readStore(page, 'games'))[0]!;
+  const played = (await readStore(page, 'decisions')) as unknown as Decision[];
+  // A grade written for a move the log no longer has (it outran a take-back), as play stores one.
+  const stale = {
+    ...played.find((d) => d.gameId === game.id)!,
+    id: `${game.id}:99999`,
+    actionIndex: 99_999,
+  };
+  await seedDatabase(page, { decisions: [stale] });
+  const decisionsBefore = await readStore(page, 'decisions');
+  expect(decisionsBefore).toHaveLength(before['decisions']! + 1);
+
+  const path = await exportFile(page, before);
   const file = JSON.parse(readFileSync(path, 'utf8')) as {
     stores: { games: { id: string }[]; decisions: Decision[] };
   };
-  const game = file.stores.games[0]!;
-  const ofTheGame = file.stores.decisions.filter((d) => d.gameId === game.id);
-  // The one game twenty-one times over, each copy with its own decisions.
+  const inFile = file.stores.decisions.filter((d) => d.gameId === game.id);
+  expect(inFile.filter((d) => d.verdicts !== undefined).map((d) => d.id)).toEqual([stale.id]);
+  const ofTheGame = inFile.filter((d) => d.id !== stale.id);
+  // The one game twenty-one times over, each copy with its own decisions (none graded).
   const COPIES = 20;
   for (let n = 1; n <= COPIES; n++) {
     const id = `${game.id}-copy-${String(n)}`;
-    file.stores.games.push({ ...game, id });
+    file.stores.games.push({ ...file.stores.games[0]!, id });
     for (const d of ofTheGame) {
       file.stores.decisions.push({ ...d, gameId: id, id: `${id}:${String(d.actionIndex)}` });
     }
   }
-  // A grade written for a move the log no longer has (it outran a take-back).
-  file.stores.decisions.push({
-    ...ofTheGame[0]!,
-    id: `${game.id}:99999`,
-    actionIndex: 99_999,
-  });
+
+  // One decision without verdicts moved to where its log has no move: refused, naming it.
+  const bad = structuredClone(file);
+  const at = bad.stores.decisions.findIndex((d) => d.gameId === `${game.id}-copy-3`);
+  bad.stores.decisions[at]!.actionIndex = 99_998;
+  await pick(page, 'one-bad-decision.json', JSON.stringify(bad));
+  await expect(page.getByTestId('data-result')).toHaveText(
+    `This export is damaged at stores.decisions[${String(at)}].verdicts: its game’s log has no such move at action 99998, so it cannot be graded again. Nothing was changed.`,
+    { timeout: 60_000 },
+  );
+  await expect(page.getByTestId('import-confirm')).toHaveCount(0);
+  await evidence(page, 'L.11', 'import-refused-bad-decision');
+  expect(await readStore(page, 'decisions')).toEqual(decisionsBefore);
 
   // Every progress line the page shows, however briefly.
   await page.evaluate(() => {
@@ -258,34 +280,45 @@ test('[L.11] a version 2 file is graded again game by game, and a stale decision
       if (line !== undefined && seen.at(-1) !== line) seen.push(line);
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
   });
+  const started = Date.now();
   await pick(page, 'twenty-one-games.json', JSON.stringify(file));
-
   await expect(page.getByTestId('import-confirm')).toBeVisible({ timeout: 60_000 });
+  const took = Date.now() - started;
+  test.info().annotations.push({
+    type: 'L.11 timing',
+    description: `21 one-hand games checked and graded in ${String(took)} ms (${String(Math.round(took / 21))} ms a game)`,
+  });
+
+  // Lines are drawn when the page draws, so which ones are seen depends on timing: at least one,
+  // each well-formed, the game number never going back.
   const seen = await page.evaluate(
     () => (globalThis as { progressSeen?: string[] }).progressSeen ?? [],
   );
-  expect(seen.at(-1)).toBe(
-    `Checking the file: grading game ${String(COPIES + 1)} of ${String(COPIES + 1)}…`,
-  );
-  expect(seen.every((line) => /^Checking the file: grading game \d+ of 21…$/.test(line))).toBe(
-    true,
-  );
+  expect(seen.length).toBeGreaterThan(0);
+  const numbers = seen.map((line) => {
+    const match = /^Checking the file: game (\d+) of 21…$/.exec(line);
+    expect(match, line).not.toBeNull();
+    return Number(match![1]);
+  });
+  expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
   await expect(page.getByTestId('data-progress')).toHaveCount(0);
   await expect(page.getByTestId('import-summary')).toContainText('21 games');
-  await expect(page.getByTestId('import-left-out')).toHaveText(
-    'One graded move no longer matches its game, so it is left out; Review grades that move again.',
-  );
   await expectAccessible(page);
-  await evidence(page, 'L.11', 'import-confirm-left-out');
+  await evidence(page, 'L.11', 'import-confirm-21-games');
   await page.getByTestId('import-yes').click();
   await expect(page.getByTestId('data-result')).toContainText('Imported 21 games');
 
   const counts = await storeCounts(page);
   expect(counts['games']).toBe(21);
-  expect(counts['decisions']).toBe(before['decisions']! + COPIES * ofTheGame.length);
-  // Each copy's decisions carry the verdicts its original was given in play.
+  expect(counts['decisions']).toBe(decisionsBefore.length + COPIES * ofTheGame.length);
   const stored = await readStore(page, 'decisions');
-  const original = stored.filter((d) => (d as unknown as Decision).gameId === game.id);
+  // Every decision that was here is back exactly as it was, the stale one with its verdicts…
+  const byId = new Map(stored.map((d) => [d.id, d]));
+  expect(decisionsBefore.map((d) => byId.get(d.id))).toEqual(decisionsBefore);
+  // …and each copy's decisions carry the verdicts its original was given in play.
+  const original = stored.filter(
+    (d) => (d as unknown as Decision).gameId === game.id && d.id !== stale.id,
+  );
   const copy = stored.filter((d) => (d as unknown as Decision).gameId === `${game.id}-copy-7`);
   const verdictsOf = (records: { id: string }[]) =>
     records

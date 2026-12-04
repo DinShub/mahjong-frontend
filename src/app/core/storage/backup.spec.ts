@@ -10,15 +10,10 @@ import type { Settings } from '@core/settings/settings.service';
 import { playCareless } from '@features/game/table/testkit';
 import { progressFixture } from '@features/progress/progress.fixture';
 
-import {
-  EXPORT_FORMAT,
-  EXPORT_VERSION,
-  buildExport,
-  describeCounts,
-  exportFileName,
-} from './backup';
-import { MAX_IMPORT_BYTES, gradeImport, parseExport } from './backup-import';
-import type { GradeDecisions } from './backup-import';
+import { EXPORT_FORMAT, EXPORT_VERSION, describeCounts, exportFileName } from './backup';
+import { buildExport } from './backup-export';
+import { MAX_IMPORT_BYTES, checkGames, parseExport } from './backup-import';
+import type { CheckOptions, GradeDecisions, ParsedExport } from './backup-import';
 import { decisionId } from './schema';
 import type { DecisionRecord, GameRecord } from './schema';
 import { IDB_FACTORY, STORAGE_MANAGER, StorageService, emptyStores } from './storage.service';
@@ -108,6 +103,39 @@ function fileText(stores: DataStores, settings: Settings = SETTINGS): string {
   return JSON.stringify(buildExport(stores, settings, Date.UTC(2026, 11, 4, 12)));
 }
 
+/** A version 1 file: every record as stored, every verdict in it. */
+function v1Text(stores: DataStores): string {
+  return JSON.stringify({
+    ...buildExport(emptyStores(), SETTINGS, Date.UTC(2026, 11, 4, 12)),
+    version: 1,
+    stores,
+  });
+}
+
+/** Both steps, as Settings runs them: the file as it would be stored, or why not. */
+async function importText(
+  text: string,
+  grade: GradeDecisions = gradeHere,
+  options?: CheckOptions,
+): Promise<{ ok: true; file: ParsedExport } | { ok: false; reason: string }> {
+  const parsed = parseExport(text);
+  return parsed.ok ? checkGames(parsed.file, grade, options) : parsed;
+}
+
+/** The file as it would be stored, failing the test with the reason if it would be refused. */
+async function imported(text: string, grade?: GradeDecisions): Promise<ParsedExport> {
+  const outcome = await importText(text, grade);
+  if (!outcome.ok) throw new Error(outcome.reason);
+  return outcome.file;
+}
+
+/** Both steps, for a file that must be refused: the reason. */
+async function refusal(text: string, grade?: GradeDecisions): Promise<string> {
+  const outcome = await importText(text, grade);
+  expect(outcome.ok).toBe(false);
+  return outcome.ok ? '' : outcome.reason;
+}
+
 describe('export, reset and import (M6.2)', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -131,10 +159,7 @@ describe('export, reset and import (M6.2)', () => {
     await storage.clearAll();
     expect(await storage.readAll()).toEqual(emptyStores());
 
-    const outcome = parseExport(exported);
-    expect(outcome.ok, outcome.ok ? '' : outcome.reason).toBe(true);
-    if (!outcome.ok) return;
-    const ready = await gradeImport(outcome.file, gradeHere);
+    const ready = await imported(exported);
     await storage.replaceAll(ready.stores);
 
     const back = await storage.readAll();
@@ -146,7 +171,6 @@ describe('export, reset and import (M6.2)', () => {
     expect(byId(back.srsCards)).toEqual(byId(original.srsCards));
     expect(back.curatedProgress).toEqual(original.curatedProgress);
     expect(ready.settings).toEqual(SETTINGS);
-    expect(ready.leftOut).toBe(0);
     expect(ready.counts).toEqual({
       games: 1,
       decisions: original.decisions.length,
@@ -175,16 +199,8 @@ describe('export, reset and import (M6.2)', () => {
 
   it('[L.11] a version 1 file, every verdict in it, imports as it was without grading anything', async () => {
     const original = await sampleStores();
-    const v1 = JSON.stringify({
-      ...buildExport(emptyStores(), SETTINGS, Date.UTC(2026, 11, 4, 12)),
-      version: 1,
-      stores: original,
-    });
-    const outcome = parseExport(v1);
-    expect(outcome.ok, outcome.ok ? '' : outcome.reason).toBe(true);
-    if (!outcome.ok) return;
     let asked = 0;
-    const ready = await gradeImport(outcome.file, (decisions) => {
+    const ready = await imported(v1Text(original), (decisions) => {
       asked += decisions.length;
       return gradeHere(decisions);
     });
@@ -192,41 +208,83 @@ describe('export, reset and import (M6.2)', () => {
     expect(ready.stores.decisions).toEqual(original.decisions);
   });
 
-  it('[L.11] a decision its game no longer holds is left out and counted, the rest graded', async () => {
+  // [S09 review] A grade that outran a take-back is stored for a move its game's log no longer
+  // holds. Import cannot grade it again, and must not drop it (A30): so Export keeps its verdicts,
+  // as version 1 did, and it comes back exactly as it was.
+  it('[L.11] a decision its game no longer holds keeps its verdicts in the file, and comes back whole', async () => {
     const original = await sampleStores();
-    const file = JSON.parse(fileText(original));
-    const gameDecisions = (file.stores.decisions as { gameId: string; actionIndex: number }[])
+    const ofTheGame = original.decisions
       .map((d, index) => ({ d, index }))
       .filter(({ d }) => d.gameId === 'g-backup-1');
-    // One written for an answer the log does not have (a grade that outran a take-back), and one
-    // for a move past the end of the log (taken back, never made again).
-    const changed = gameDecisions[1]!.index;
-    file.stores.decisions[changed].choice = { type: 'discard', tile: '9z' };
-    const past = { ...file.stores.decisions[gameDecisions[0]!.index] };
-    past.id = 'g-backup-1:99999';
-    past.actionIndex = 99_999;
-    file.stores.decisions.push(past);
+    // One written for an answer the log does not have, and one for a move past the end of the log
+    // (taken back, never made again).
+    const changed = ofTheGame[1]!.index;
+    original.decisions[changed] = {
+      ...original.decisions[changed]!,
+      choice: { type: 'kyuushu' },
+    };
+    original.decisions.push({
+      ...ofTheGame[0]!.d,
+      id: 'g-backup-1:99999',
+      actionIndex: 99_999,
+    });
 
-    const outcome = parseExport(JSON.stringify(file));
-    expect(outcome.ok, outcome.ok ? '' : outcome.reason).toBe(true);
-    if (!outcome.ok) return;
-    expect(outcome.file.leftOut).toBe(2);
-    const ready = await gradeImport(outcome.file, gradeHere);
-    expect(ready.leftOut).toBe(2);
-    expect(ready.stores.decisions).toHaveLength(original.decisions.length - 1);
-    const kept = original.decisions.filter((_d, index) => index !== changed);
-    expect(ready.stores.decisions).toEqual(kept);
+    const text = fileText(original);
+    const file = JSON.parse(text) as {
+      stores: { decisions: { id: string; verdicts?: unknown }[] };
+    };
+    const withVerdicts = file.stores.decisions
+      .filter((d) => d.verdicts !== undefined && d.id.startsWith('g-backup-1'))
+      .map((d) => d.id);
+    expect(withVerdicts.sort()).toEqual([original.decisions[changed]!.id, 'g-backup-1:99999']);
+
+    let asked = 0;
+    const ready = await imported(text, (decisions) => {
+      asked += decisions.length;
+      return gradeHere(decisions);
+    });
+    expect(asked).toBe(ofTheGame.length - 1);
+    expect(ready.stores.decisions).toEqual(original.decisions);
+    expect(ready.counts.decisions).toBe(original.decisions.length);
   });
 
-  it('[L.11] a grade that fails, or answers for the wrong number of decisions, rejects', async () => {
-    const outcome = parseExport(fileText(await sampleStores()));
-    if (!outcome.ok) throw new Error(outcome.reason);
-    await expect(
-      gradeImport(outcome.file, () => Promise.reject(new Error('the worker went away'))),
-    ).rejects.toThrow('the worker went away');
-    await expect(gradeImport(outcome.file, () => Promise.resolve([]))).rejects.toThrow(
-      /the coach graded 0 of game g-backup-1’s \d+ decisions/,
+  it('[L.11] a grade that fails, or answers for the wrong number of decisions, refuses the file naming the game', async () => {
+    const text = fileText(await sampleStores());
+    expect(await refusal(text, () => Promise.reject(new Error('the worker went away')))).toBe(
+      'The coach could not grade game g-backup-1 (stores.games[0]) again: the worker went away. Nothing was changed.',
     );
+    expect(await refusal(text, () => Promise.resolve([]))).toMatch(
+      /^The coach graded 0 of game g-backup-1’s \d+ decisions \(stores\.games\[0\]\)\. Nothing was changed\.$/,
+    );
+  });
+
+  it('[S09 review] stops between games when its signal is aborted (Settings was left)', async () => {
+    const stores = await sampleStores();
+    const second: GameRecord = { ...stores.games[0]!, id: 'g-backup-2' };
+    stores.games.push(second);
+    stores.decisions.push(
+      ...stores.decisions
+        .filter((d) => d.gameId === 'g-backup-1')
+        .map((d) => ({ ...d, gameId: second.id, id: decisionId(second.id, d.actionIndex) })),
+    );
+    const text = fileText(stores);
+
+    const before = new AbortController();
+    before.abort(new Error('left before it began'));
+    await expect(importText(text, gradeHere, { signal: before.signal })).rejects.toThrow(
+      'left before it began',
+    );
+
+    // Left while the first game is being graded: the second is never asked for.
+    const during = new AbortController();
+    let games = 0;
+    const leaving: GradeDecisions = (decisions) => {
+      games += 1;
+      during.abort(new Error('left'));
+      return gradeHere(decisions);
+    };
+    await expect(importText(text, leaving, { signal: during.signal })).rejects.toThrow('left');
+    expect(games).toBe(1);
   });
 
   it('import replaces: records that were here and are not in the file are gone', async () => {
@@ -302,6 +360,30 @@ describe('import refuses a bad file and says why (AC-S2)', () => {
         `damaged at stores\\.decisions\\[${String(index)}\\]\\.verdicts: its game, g-backup-1, is not in the file`,
       ),
     );
+  });
+
+  it('[S09 review] a decision without its verdicts that its game’s log does not hold, naming it', async () => {
+    const file = JSON.parse(fileText(await sampleStores()));
+    const index = file.stores.decisions.findIndex(
+      (d: { gameId: string }) => d.gameId === 'g-backup-1',
+    );
+    const stub = file.stores.decisions[index];
+    const expected = new RegExp(
+      `damaged at stores\\.decisions\\[${String(index)}\\]\\.verdicts: its game’s log has no such move at action \\d+, so it cannot be graded again\\. Nothing was changed\\.$`,
+    );
+    // Another answer than the log's…
+    stub.choice = { type: 'discard', tile: '9z' };
+    expect(reason(JSON.stringify(file))).toMatch(expected);
+    // …a move past the end of the log…
+    stub.choice = JSON.parse(fileText(await sampleStores())).stores.decisions[index].choice;
+    stub.actionIndex = 99_999;
+    expect(reason(JSON.stringify(file))).toMatch(expected);
+    // …or a bot's move.
+    const bots = file.stores.games[0].actions.findIndex(
+      (entry: { seat: number }) => entry.seat !== file.stores.games[0].humanSeat,
+    );
+    stub.actionIndex = bots;
+    expect(reason(JSON.stringify(file))).toMatch(expected);
   });
 
   it('[L.11] a version 1 file with a decision that has no verdicts', async () => {
@@ -409,11 +491,12 @@ describe('import refuses a bad file and says why (AC-S2)', () => {
   });
 
   it('a game whose log does not replay', async () => {
-    const stores = await sampleStores();
-    const file = JSON.parse(fileText(stores));
+    const file = JSON.parse(v1Text(await sampleStores()));
     file.stores.games[0].actions.splice(5, 1);
-    expect(reason(JSON.stringify(file))).toMatch(
-      /damaged at stores\.games\[0\]: The saved game cannot be replayed/,
+    // [L.11] Found when the games are replayed, after every record's shape has passed.
+    expect(parseExport(JSON.stringify(file)).ok).toBe(true);
+    expect(await refusal(JSON.stringify(file))).toMatch(
+      /^This export is damaged at stores\.games\[0\]: The saved game cannot be replayed.* Nothing was changed\.$/,
     );
   });
 

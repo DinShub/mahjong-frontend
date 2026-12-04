@@ -8,8 +8,9 @@ import { DEFAULT_SETTINGS } from '@core/settings/settings.service';
 
 import { playCareless } from '@features/game/table/testkit';
 
-import { MAX_IMPORT_BYTES, buildExport, tooLargeToImport } from './backup';
-import { gradeImport, parseExport } from './backup-import';
+import { MAX_IMPORT_BYTES, tooLargeToImport } from './backup';
+import { buildExport } from './backup-export';
+import { MAX_RECORDS, MIN_RECORD_BYTES, checkGames, parseExport } from './backup-import';
 import type { GradeDecisions } from './backup-import';
 import { decisionId } from './schema';
 import type { DecisionRecord, GameRecord } from './schema';
@@ -118,13 +119,15 @@ describe('the import ceiling, against real games', () => {
     expect(outcome.ok, outcome.ok ? '' : outcome.reason).toBe(true);
     if (!outcome.ok) return;
     const progress: [number, number][] = [];
-    const ready = await gradeImport(outcome.file, gradeHere, (done, of) =>
-      progress.push([done, of]),
-    );
+    const checked = await checkGames(outcome.file, gradeHere, {
+      onProgress: (done, of) => progress.push([done, of]),
+    });
+    expect(checked.ok, checked.ok ? '' : checked.reason).toBe(true);
+    if (!checked.ok) return;
+    const ready = checked.file;
     expect(ready.counts.games).toBe(DAYS);
     // Every verdict comes back exactly as the game gave it.
     expect(ready.stores.decisions).toEqual(stores.decisions);
-    expect(ready.leftOut).toBe(0);
     expect(progress).toEqual([
       [0, 3],
       [1, 3],
@@ -140,5 +143,23 @@ describe('the import ceiling, against real games', () => {
     expect(outcome.ok ? '' : outcome.reason).toMatch(
       /too large to be an export, so nothing was changed/,
     );
+  });
+
+  // [S09 review] At 200,000 records a store, a version 2 file of about 3,400 tonpuusen (98 MB) was
+  // under the byte ceiling, so Export said nothing, and Import refused it as damaged. No record
+  // count may bind before the bytes do: the smallest record any store accepts, times the cap, is
+  // more than the ceiling.
+  it('no store’s record count binds before the byte ceiling', () => {
+    const smallest = [
+      // A decision as a version 2 file writes it, with one-letter ids.
+      { id: 'd', gameId: 'g', actionIndex: 0, kind: 'k', choice: { type: 't' }, at: 0 },
+      { setId: 's', itemId: 'i', best: { correct: true, at: 0 } },
+    ];
+    for (const record of smallest) {
+      expect(JSON.stringify(record).length).toBeGreaterThanOrEqual(MIN_RECORD_BYTES);
+    }
+    expect(MAX_RECORDS * MIN_RECORD_BYTES).toBeGreaterThanOrEqual(MAX_IMPORT_BYTES);
+    // And a real store over the old cap passes it.
+    expect(MAX_RECORDS).toBeGreaterThan(400_000);
   });
 });
