@@ -9,9 +9,11 @@ import {
   playToEnd,
   playToResult,
   startCoached,
+  seedDatabase,
   startGame,
 } from './support/app';
 import { fakeClaude, withKey } from './support/claude';
+import { progressFixture } from '../src/app/features/progress/progress.fixture';
 
 /**
  * Screenshot diffs of fixed states, per platform (`SPEC.md` §4 E10, §9).
@@ -47,6 +49,10 @@ import { fakeClaude, withKey } from './support/claude';
  * **[S07]** Progress is built, so the placeholder baseline is Privacy. Settings' Claude coach
  * section sits below the settings shot's 1400 px, so it has its own element shot. New: that
  * section, Progress's *What next*, and the Claude panel with a canned reply.
+ *
+ * **[S08]** Every screen has a baseline (TEST-03, M6.11). Privacy is built, so there is no
+ * placeholder left and its baseline is gone. New: Privacy, Progress over the fixture database,
+ * Settings' data section and its two confirmations, the glossary, and Games with a game in it.
  */
 test.describe.configure({ mode: 'default' });
 
@@ -125,12 +131,85 @@ test('board at 360 px', async ({ page }) => {
   await snap(page, 'board-360.png');
 });
 
-test('placeholder', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  // [S07] Progress is built (M5.7); Privacy is still to come (M6).
+// ---------------------------------------------------------------------------------------------
+// [S08] M6: every screen has a baseline now (TEST-03, M6.11). Privacy replaces the placeholder.
+// ---------------------------------------------------------------------------------------------
+
+test('privacy', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1400 });
   await page.goto('/privacy');
-  await expect(page.getByTestId('placeholder')).toBeVisible();
-  await snap(page, 'placeholder.png');
+  await expect(page.getByTestId('privacy')).toBeVisible();
+  await snap(page, 'privacy.png');
+});
+
+test('progress, with practice', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1500 });
+  await page.goto('/progress');
+  await expect(page.getByTestId('boxes-empty')).toBeVisible();
+  const fixture = progressFixture(Date.now());
+  await seedDatabase(page, {
+    attempts: fixture.attempts,
+    decisions: fixture.decisions,
+    srsCards: fixture.cards,
+  });
+  await expect(page.getByTestId('boxes-due')).toBeVisible();
+  await snap(page, 'progress-full.png');
+});
+
+test('settings data section, and its two questions', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/settings');
+  const section = page.getByTestId('data-settings');
+  await section.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(section).toHaveScreenshot('settings-data.png', {
+    maxDiffPixelRatio: 0.01,
+    animations: 'disabled',
+  });
+  await page.getByTestId('data-reset').click();
+  await expect(page.getByTestId('reset-confirm')).toBeVisible();
+  await expect(page.getByTestId('reset-confirm')).toHaveScreenshot('settings-reset.png', {
+    maxDiffPixelRatio: 0.01,
+    animations: 'disabled',
+  });
+  await page.getByTestId('reset-no').click();
+  // A file with nothing in it: the question is the same shape whatever it holds.
+  const empty = {
+    format: 'mahjong-trainer-export',
+    version: 1,
+    // Midday UTC: the date the dialog shows is 4 December in any time zone.
+    exportedAt: new Date(Date.UTC(2026, 11, 4, 12)).toISOString(),
+    app: { dbVersion: 1, settingsVersion: 4 },
+    settings: {},
+    stores: { games: [], decisions: [], attempts: [], srsCards: [], curatedProgress: [] },
+  };
+  await page.getByTestId('data-import-file').setInputFiles({
+    name: 'mahjong-trainer-2026-12-04.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(empty)),
+  });
+  await expect(page.getByTestId('import-confirm')).toBeVisible();
+  await expect(page.getByTestId('import-confirm')).toHaveScreenshot('settings-import.png', {
+    maxDiffPixelRatio: 0.01,
+    animations: 'disabled',
+  });
+});
+
+test('glossary', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(
+    '/drills/play?source=generated&type=efficiency&difficulty=normal&length=1&seed=visual',
+  );
+  await expect(page.getByTestId('drill-problem')).toBeVisible({ timeout: 30_000 });
+  await page.locator('[data-testid="board-hand"] [role="button"]').first().click();
+  await page.getByTestId('coach-terms').click();
+  const glossary = page.getByTestId('coach-glossary');
+  await expect(glossary).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(glossary).toHaveScreenshot('glossary.png', {
+    maxDiffPixelRatio: 0.01,
+    animations: 'disabled',
+  });
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -217,6 +296,16 @@ test('review', async ({ page }) => {
     mask: [...MOVING_PARTS, '[data-testid="review-meta"]'].map((selector) =>
       page.locator(selector),
     ),
+    maxDiffPixelRatio: 0.01,
+    animations: 'disabled',
+  });
+
+  // [S08] Games, with that game in it; its date is masked, as Review's is.
+  await page.goto('/games');
+  await expect(page.getByTestId('game-row')).toHaveCount(1);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot('games.png', {
+    mask: [page.locator('[data-testid="game-row"] .when')],
     maxDiffPixelRatio: 0.01,
     animations: 'disabled',
   });

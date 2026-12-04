@@ -67,6 +67,11 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: npm test
 
+      # [S08 review] And the dependency gate (M6.9, A29), which CI would otherwise have run.
+      - name: Dependency audit
+        if: github.event_name == 'workflow_dispatch'
+        run: npm run audit:gate
+
       - name: Restore the corpus
         uses: actions/cache/restore@v4
         with:
@@ -79,6 +84,11 @@ jobs:
 
       - name: Build
         run: npx ng build --configuration production --base-href /
+
+      # OPS-05 (TASKS M6.8): the JS the home route needs is under 350 KB gzipped. `npm run build`
+      # checks it in CI; this build is its own, so it is checked again before it can deploy.
+      - name: Route JS budget (every route, A31)
+        run: npm run check:budget
 
       - name: SPA deep-link fallback, no Jekyll, the custom domain
         run: |

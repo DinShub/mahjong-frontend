@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { LEITNER_DAYS } from './constants.js';
 import {
   DAY_MS,
+  boxCounts,
   cardIdFor,
   dueAfter,
   dueCards,
@@ -121,5 +122,41 @@ describe('cards', () => {
       'b',
       'a',
     ]);
+  });
+});
+
+describe('box counts (M6.1)', () => {
+  it('counts each box, mastered apart, and what is due now', () => {
+    const base = recordMistake(undefined, input, T0);
+    const at = (
+      box: SrsCard['box'],
+      dueAt: number,
+      mastered = false,
+      id = String(box),
+    ): SrsCard => ({
+      ...base,
+      id: `${id}-${String(dueAt)}`,
+      box,
+      dueAt,
+      mastered,
+    });
+    const now = T0 + 10 * DAY_MS;
+    const cards = [
+      at(1, now - 1), // due
+      at(1, now), // due: its day has come
+      at(1, now + 1),
+      at(2, now - DAY_MS), // due
+      at(3, now + DAY_MS),
+      at(5, now + DAY_MS),
+      at(5, now - DAY_MS, true), // mastered: never due, in no box
+      at(5, now - DAY_MS, true, 'm2'),
+    ];
+    expect(boxCounts(cards, now)).toEqual({
+      boxes: [3, 1, 1, 0, 1],
+      mastered: 2,
+      due: 3,
+      total: 8,
+    });
+    expect(boxCounts([], now)).toEqual({ boxes: [0, 0, 0, 0, 0], mastered: 0, due: 0, total: 0 });
   });
 });

@@ -3,15 +3,14 @@ import type { Routes } from '@angular/router';
 /**
  * The trainer's routes (`SPEC.md` §5.2, `TASKS.md` M0.17).
  *
- * Route-level lazy loading throughout. Every screen the spec names has its route from S02; the ones
- * built in later milestones are placeholders that say so. Nothing is guarded: there are no
- * accounts (`SPEC.md` A3), so every screen is open to whoever has the tab.
+ * Route-level lazy loading throughout. Every screen the spec names has had its route since S02;
+ * **[M6.3]** with Privacy built, none is a placeholder any more, and the placeholder component is
+ * gone. Nothing is guarded: there are no accounts (`SPEC.md` A3), so every screen is open to
+ * whoever has the tab.
  *
  * Unknown paths render a not-found page (AC-N1) instead of redirecting home — a silent redirect
  * turned a mistyped link into a different page with no explanation (audit card UX-10).
  */
-const placeholder = () =>
-  import('@features/placeholder/placeholder.component').then((m) => m.PlaceholderComponent);
 
 export const routes: Routes = [
   {
@@ -73,13 +72,9 @@ export const routes: Routes = [
   {
     path: 'privacy',
     title: 'Privacy · Mahjong Trainer',
-    loadComponent: placeholder,
-    data: {
-      title: 'Privacy',
-      blurb:
-        'Everything you do here is stored in this browser. There are no accounts, no analytics and no cookies. Only if you add your own Claude key does anything leave it: what you ask Claude about (the position, your choice, the verdict, your question, or your practice numbers for a study plan) goes to Anthropic with that key.',
-      milestone: 'M6',
-    },
+    // M6.3 (SPEC.md §10.5).
+    loadComponent: () =>
+      import('@features/privacy/privacy.component').then((m) => m.PrivacyComponent),
   },
   // Development builds only: dark Mochi's coach pieces before any screen uses them (TASKS D.7,
   // D.10, D.11). `ngDevMode` is `false` in an optimised build, so the route and its chunk are

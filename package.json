@@ -5,7 +5,7 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
-    "build": "ng build",
+    "build": "ng build && node scripts/bundle-budget.mjs",
     "watch": "ng build --watch --configuration development",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit && tsc -p tsconfig.pure.json --noEmit && tsc -p tsconfig.pure-spec.json --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "lint": "eslint .",
@@ -21,10 +21,12 @@
     "check:tiles": "node scripts/build-tile-sprite.mjs --check",
     "build:font": "node scripts/build-font-subset.mjs",
     "check:font": "node scripts/build-font-subset.mjs --check",
+    "check:budget": "node scripts/bundle-budget.mjs",
     "corpus:fetch": "tsx scripts/fetch-corpus.ts",
     "corpus:gate": "tsx scripts/conformance-gate.ts",
     "bots:soak": "tsx scripts/soak.ts",
-    "coach:soak": "tsx scripts/coach-soak.ts"
+    "coach:soak": "tsx scripts/coach-soak.ts",
+    "audit:gate": "node scripts/audit-gate.mjs"
   },
   "private": true,
   "dependencies": {
@@ -39,7 +41,7 @@
     "@anthropic-ai/sdk": "1.17.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
-    "zod": "^4.4.3",
+    "zod": "^4.6.7",
     "zone.js": "~0.15.0"
   },
   "devDependencies": {
@@ -62,7 +64,7 @@
     "jsdom": "^30.0.0",
     "prettier": "^3.9.6",
     "subset-font": "^2.10.0",
-    "svgo": "^4.0.2",
+    "svgo": "^4.1.0",
     "tsx": "^4.23.15",
     "typescript": "~5.7.2",
     "typescript-eslint": "^8.65.0",

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { expectAccessible } from './support/app';
+import { evidence, expectAccessible } from './support/app';
 
 /** The settings screen (`SPEC.md` §7.6). Moved here from `around-the-game.spec.ts` in S02. */
 test.describe('settings', () => {
@@ -70,6 +70,12 @@ test.describe('settings', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
     await expect(page.getByRole('heading', { name: '設定' })).toBeVisible();
     await expect(page.getByTestId('locale-ja')).toHaveAttribute('aria-checked', 'true');
+    // [M6.7, A11Y-09] A screen reader hears each group's name in the interface's language: the
+    // name comes from the translated label (aria-labelledby), not from an English aria-label.
+    for (const name of ['牌のデザイン', '打牌方法', 'アニメーション', '言語']) {
+      await expect(page.getByRole('radiogroup', { name, exact: true })).toBeVisible();
+    }
+    await evidence(page, 'M6.7', 'settings-ja-names');
 
     await page.getByTestId('locale-en').click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');

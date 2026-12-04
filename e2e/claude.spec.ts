@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { expect, test } from '@playwright/test';
 import type { ConsoleMessage, Page } from '@playwright/test';
 
@@ -418,4 +420,23 @@ test('M5.9: the key is in no URL, console message, IndexedDB store or settings o
     Object.keys(sessionStorage).filter((k) => (sessionStorage.getItem(k) ?? '').includes('sk-ant')),
   );
   expect(session).toEqual([]);
+
+  // [M6.2] The export file itself (AC-C5's first clause), downloaded through the screen, with the
+  // key still remembered: the answer, its card and the settings are in it; the key is not.
+  await page.goto('/settings');
+  const download = page.waitForEvent('download');
+  await page.getByTestId('data-export').click();
+  const file = await (await download).path();
+  const text = readFileSync(file, 'utf8');
+  const exported = JSON.parse(text) as {
+    format: string;
+    settings: Record<string, unknown>;
+    stores: { attempts: unknown[] };
+  };
+  expect(exported.format).toBe('mahjong-trainer-export');
+  expect(exported.stores.attempts.length).toBeGreaterThan(0);
+  expect(exported.settings['claudeModel']).toBe('claude-opus-5-5');
+  expect(text).not.toContain(TEST_KEY);
+  expect(text).not.toContain('sk-ant');
+  expect(await page.evaluate(() => localStorage.getItem('mj.claude.key'))).toBe(TEST_KEY);
 });

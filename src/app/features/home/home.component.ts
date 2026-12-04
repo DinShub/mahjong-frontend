@@ -6,6 +6,7 @@ import { DRILL_TYPES } from '@coach/drill.js';
 import type { DrillType } from '@coach/drill.js';
 import { SNAPSHOT_WINDOW } from '@coach/skill.js';
 import type { SkillLine } from '@coach/skill.js';
+import { percentOf } from '@coach/study.js';
 
 import type { GameRecord } from '@core/storage/schema';
 import { StorageService } from '@core/storage/storage.service';
@@ -104,7 +105,7 @@ const STATUS_WORDS: Readonly<Record<GameRecord['status'], string>> = {
           }
         </ul>
         <p>
-          <a routerLink="/drills" data-testid="drill-options"
+          <a routerLink="/drills" class="more" data-testid="drill-options"
             >Mixed, harder, from your mistakes or a curated set</a
           >
         </p>
@@ -169,7 +170,7 @@ const STATUS_WORDS: Readonly<Record<GameRecord['status'], string>> = {
                     <span class="muted">no answers yet</span>
                   } @else {
                     <span
-                      ><b>{{ percent(line.accuracy) }}</b>
+                      ><b>{{ percent(line.correct, line.answered) }}</b>
                       <span class="muted"> · {{ line.correct }} of {{ line.answered }}</span></span
                     >
                   }
@@ -328,6 +329,13 @@ const STATUS_WORDS: Readonly<Record<GameRecord['status'], string>> = {
       display: inline-block;
       min-height: 24px;
     }
+
+    /* [M6.6] A link on a line of its own is a target, not a word in a sentence: 24 px (A11Y-06). */
+    .more {
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+    }
   `,
 })
 export class HomeComponent implements OnInit {
@@ -420,8 +428,13 @@ export class HomeComponent implements OnInit {
     });
   }
 
-  protected percent(accuracy: number): string {
-    return `${String(Math.round(accuracy * 100))}%`;
+  /**
+   * From the counts, not the ratio: `Math.round(0.575 * 100)` is 57, because 0.575 is just under
+   * itself in binary. **[S08]** The same helper as Progress, so the two screens agree (23 of 40 is
+   * 58% on both).
+   */
+  protected percent(correct: number, answered: number): string {
+    return percentOf(correct, answered);
   }
 
   protected date(at: number): string {

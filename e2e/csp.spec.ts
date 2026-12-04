@@ -77,7 +77,7 @@ test('no route breaks the policy: no violation event and no "Refused to" message
   await visit('/games', 'games');
   await visit('/progress', 'what-next');
   await visit('/settings', 'claude-settings');
-  await visit('/privacy', 'placeholder');
+  await visit('/privacy', 'privacy');
   await visit('/no-such-page', 'not-found');
   await startGame(page, 'e2e-1');
   await answerPrompts(page, 2);

@@ -128,7 +128,7 @@ test('a full session without a key: no foreign host, and no Claude UI outside Se
   await noClaude('progress');
 
   await page.goto('/privacy');
-  await expect(page.getByTestId('placeholder')).toBeVisible();
+  await expect(page.getByTestId('privacy')).toBeVisible();
   await noClaude('privacy');
 
   await page.goto('/settings');

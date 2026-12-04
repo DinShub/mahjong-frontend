@@ -47,6 +47,13 @@ jobs:
 
       - run: npm ci
 
+      # M6.9 (OPS-04, TEST-05; SPEC.md A29). Every high or critical advisory must be reviewed in
+      # audit-allowlist.json; a new one, a dev-only excuse that ships, a stale entry, a runtime
+      # excuse whose API the app starts using, or a passed review date fails here. Early, so it
+      # fails before the long steps.
+      - name: Dependency audit
+        run: npm run audit:gate
+
       - name: Format
         run: npm run format:check
 
@@ -78,6 +85,7 @@ jobs:
       - name: Font subset drift
         run: npm run check:font
 
+      # `npm run build` ends with the home-route JS budget: < 350 KB gzipped (OPS-05, TASKS M6.8).
       - name: Build
         run: npm run build
 
@@ -120,11 +128,6 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
-
-      # Becomes a gate in M6 (tasks/backlog.md).
-      - name: Dependency audit
-        run: npm audit --audit-level=high
-        continue-on-error: true
 
   # ---------------------------------------------------------------------------
   # Full conformance gate
@@ -206,7 +209,9 @@ jobs:
       - name: Re-render the visual baselines
         run: npx playwright test --project=visual --update-snapshots=all
 
+      # [S08] Always: a screen that fails to render must not throw away every baseline that did.
       - name: Upload the baselines
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: visual-baselines-linux

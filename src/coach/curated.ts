@@ -62,6 +62,9 @@ const position = z.strictObject({
   win: winSpec.optional(),
 });
 
+/** **[M6.2]** The same check for a position read from an imported file (`backup-import.ts`). */
+export const positionSchema = position;
+
 const item = z.strictObject({
   id: slug,
   type: z.enum(DRILL_TYPES),

@@ -1,0 +1,153 @@
+{
+  "$comment": [
+    "Reviewed npm advisories the CI audit gate lets through (scripts/audit-gate.mjs; SPEC.md A29, TASKS M6.9).",
+    "Every high or critical advisory `npm audit` reports must be listed here, or the gate fails.",
+    "An entry the audit no longer reports fails the gate too: delete it, so this list never outlives its reason.",
+    "On `until` every entry is due for review again, and the gate fails until the date moves or the entry goes.",
+    "Runtime entries (in the shipped bundle) each carry a `guard`: a pattern that must not match anywhere in src/,",
+    "because the reason the advisory does not apply is that the app never uses that API.",
+    "Dev entries must not appear in `npm audit --omit=dev`: a dev-only reason cannot excuse shipped code."
+  ],
+  "decision": "SPEC.md A29: stay on Angular 19 for the v1 share; the Angular major upgrade is TASKS L.9.",
+  "until": "2027-03-01",
+  "runtime": [
+    {
+      "package": "@angular/common",
+      "ids": ["GHSA-48r7-hpm6-gfxm"],
+      "reason": "DoS through formatDate. The app formats no date with Angular: no formatDate, no DatePipe.",
+      "guard": "formatDate|DatePipe|\\|\\s*date\\b"
+    },
+    {
+      "package": "@angular/common",
+      "ids": ["GHSA-39pv-4j6c-2g6v", "GHSA-jhpw-976m-542j"],
+      "reason": "HttpTransferCache, a server-rendering cache. The app has no HttpClient and no server rendering.",
+      "guard": "HttpClient|withHttpTransferCache|provideServerRendering"
+    },
+    {
+      "package": "@angular/core",
+      "ids": ["GHSA-rgjc-h3x7-9mwg"],
+      "reason": "Client hydration. The app is a static client bundle with no server rendering to hydrate.",
+      "guard": "provideClientHydration|withIncrementalHydration"
+    },
+    {
+      "package": "@angular/core",
+      "ids": ["GHSA-jj27-h5hq-8x99"],
+      "reason": "XSS through attacker-controlled translations. The only catalogue (ja) is source in this repo, loaded at boot; no translation is fetched.",
+      "guard": "loadTranslations\\(\\s*await|fetch\\([^)]*(xlf|xliff|translations)"
+    },
+    {
+      "package": "@angular/compiler",
+      "ids": ["GHSA-jj27-h5hq-8x99"],
+      "reason": "The same i18n advisory as @angular/core, reported again for the compiler.",
+      "guard": "loadTranslations\\(\\s*await|fetch\\([^)]*(xlf|xliff|translations)"
+    },
+    {
+      "package": "@angular/router",
+      "ids": ["GHSA-62vg-58rm-qff7", "GHSA-ff3f-86qr-9cv3"],
+      "reason": "Denial of service in server-side rendering. There is no server: GitHub Pages serves static files.",
+      "guard": "provideServerRendering|@angular/ssr|renderApplication"
+    }
+  ],
+  "dev": [
+    {
+      "package": "tar",
+      "ids": [
+        "GHSA-23hp-3jrh-7fpw",
+        "GHSA-25mm-r35j-6hgm",
+        "GHSA-34x7-hfp2-rc4v",
+        "GHSA-3wwj-8j6r-q339",
+        "GHSA-4pf9-5fpx-xmr6",
+        "GHSA-6wwr-g865-f46r",
+        "GHSA-72fp-85cc-g945",
+        "GHSA-7c32-79xj-j3jp",
+        "GHSA-83g3-92jg-28cx",
+        "GHSA-8qq5-rm4j-mr97",
+        "GHSA-8x88-c5mf-7j5w",
+        "GHSA-98v3-7xjr-fg83",
+        "GHSA-9hmx-4f52-v64x",
+        "GHSA-9ppj-qmqm-q256",
+        "GHSA-ffhw-4r4q-5cwv",
+        "GHSA-gvrf-jx37-rjv5",
+        "GHSA-hqgx-p3r3-2cfg",
+        "GHSA-jmj2-9c5q-vw73",
+        "GHSA-mhqm-9wj8-w7r4",
+        "GHSA-mpg7-vg3p-wc3m",
+        "GHSA-qffp-2rhf-9h96",
+        "GHSA-qv2w-fc3h-pm27",
+        "GHSA-r292-9mhp-454m",
+        "GHSA-r6q2-hw4h-h46w",
+        "GHSA-rgjp-p5j7-w36x",
+        "GHSA-wpwg-r92p-fjjh",
+        "GHSA-xm6h-2993-3ch9"
+      ],
+      "reason": "Through @angular/cli 19 (pacote, cacache, node-gyp): it extracts tarballs only for `ng add` / `ng update`, which no build, test or CI step runs. Fixed in tar 8, which the Angular 19 CLI does not accept."
+    },
+    {
+      "package": "piscina",
+      "ids": ["GHSA-67c8-pqhq-4rmx", "GHSA-x9g3-xrwr-cwfg"],
+      "reason": "Pinned at 4.8.0 by @angular-devkit/build-angular 19. Needs a polluted Object prototype in the build process, which runs only this repo's code."
+    },
+    {
+      "package": "tinypool",
+      "ids": ["GHSA-5gmw-xhrv-c9v3", "GHSA-85c8-ppgw-ccpr"],
+      "reason": "vitest 3's worker pool. Needs a polluted Object prototype in the test runner, which runs only this repo's tests."
+    },
+    {
+      "package": "websocket-driver",
+      "ids": [
+        "GHSA-7487-9gcw-9w8w",
+        "GHSA-9g4r-f5gq-qjrr",
+        "GHSA-c4gv-fww2-jp3r",
+        "GHSA-j7r2-xppq-m353",
+        "GHSA-v36f-rjg3-3v46",
+        "GHSA-v674-7268-hvqh"
+      ],
+      "reason": "webpack-dev-server's sockjs live reload. The dev server listens on localhost only; nothing it serves is deployed."
+    },
+    {
+      "package": "webpack-dev-middleware",
+      "ids": ["GHSA-g84c-rxfj-3j2c"],
+      "reason": "The webpack dev server (the app builds and serves with esbuild/vite). Localhost only, never deployed."
+    },
+    {
+      "package": "http-proxy-middleware",
+      "ids": ["GHSA-gcq2-9pq2-cxqm", "GHSA-hvp5-3mrg-q5hg"],
+      "reason": "The dev server's proxy. No proxy is configured, and the dev server is localhost only."
+    },
+    {
+      "package": "vite",
+      "ids": ["GHSA-587h-7wmj-h5pm"],
+      "reason": "launch-editor in the dev server on Windows, through @angular/build 19's pinned vite. Localhost only."
+    },
+    {
+      "package": "brace-expansion",
+      "ids": [
+        "GHSA-6j4f-fj2g-mc7p",
+        "GHSA-mh99-v99m-4gvg",
+        "GHSA-qhr7-859c-m2p7",
+        "GHSA-rgw5-rvv9-x895"
+      ],
+      "reason": "minimatch 3 under eslint 9 and the Angular 19 CLI: it expands this repo's own glob patterns, never untrusted input."
+    },
+    {
+      "package": "pacote",
+      "ids": ["GHSA-w4pp-8pjf-rmxw"],
+      "reason": "@angular/cli 19's package fetcher, used only by `ng add` / `ng update`, which nothing here runs."
+    },
+    {
+      "package": "sigstore",
+      "ids": ["GHSA-52v5-jr5w-gjxr"],
+      "reason": "Under pacote (@angular/cli 19), for `ng add` / `ng update` only."
+    },
+    {
+      "package": "serialize-javascript",
+      "ids": ["GHSA-5c6j-r48x-rmvq"],
+      "reason": "copy-webpack-plugin under @angular-devkit/build-angular 19's webpack path, which the application builder does not use; it serializes build options, not input."
+    },
+    {
+      "package": "postcss",
+      "ids": ["GHSA-r28c-9q8g-f849"],
+      "reason": "Reading a previous source map named by a stylesheet; the only stylesheets built are this repo's own."
+    }
+  ]
+}

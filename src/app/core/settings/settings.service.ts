@@ -96,6 +96,67 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export { STORAGE_KEY };
 
+type ChoiceKey =
+  'tileSet' | 'discardMode' | 'tileNaming' | 'yakuNaming' | 'locale' | 'botLevel' | 'coachMode';
+
+/**
+ * **[S08]** Every value each choice setting can take in this build. A `Record` over each union, so
+ * adding a value to a type without adding it here does not compile. {@link migrateSettings} drops
+ * any other value for the default, and an import refuses a file that holds one (`SPEC.md` A30):
+ * `"neon"` as a tile set reached every `<mj-tile>` and broke the board (S08 review).
+ */
+export const SETTING_CHOICES: { readonly [K in ChoiceKey]: Readonly<Record<Settings[K], true>> } = {
+  tileSet: { traditional: true, 'high-contrast': true },
+  discardMode: { 'select-confirm': true, 'one-click': true },
+  tileNaming: { western: true, japanese: true },
+  yakuNaming: { romaji: true, kanji: true, english: true },
+  locale: { en: true, ja: true },
+  botLevel: { easy: true, normal: true, hard: true },
+  coachMode: { silent: true, 'hint-on-request': true, 'flag-live': true },
+};
+
+const isChoiceKey = (key: string): key is ChoiceKey => Object.hasOwn(SETTING_CHOICES, key);
+
+/** A volume: a finite number from 0 to 1. */
+const isVolume = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+
+/**
+ * **[S08]** Why `value` cannot be the setting `key` in this build, or `null` when it can. A key this
+ * build does not know (`theme`, from before D.2) and `schemaVersion` are no problem: they are
+ * dropped, never used.
+ */
+export function settingProblem(key: string, value: unknown): string | null {
+  if (!Object.hasOwn(DEFAULT_SETTINGS, key) || key === 'schemaVersion') return null;
+  if (isChoiceKey(key)) {
+    const choices = SETTING_CHOICES[key];
+    return typeof value === 'string' && Object.hasOwn(choices, value)
+      ? null
+      : `not one of ${Object.keys(choices).join(', ')}`;
+  }
+  switch (key) {
+    case 'claudeModel':
+      return isClaudeModel(value) ? null : 'not a model this app offers';
+    case 'reduceMotion':
+      return value === null || typeof value === 'boolean' ? null : 'not true, false or null';
+    case 'sound': {
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        return 'not a pair of volumes';
+      }
+      for (const channel of ['sfx', 'voice'] as const) {
+        const level = (value as Record<string, unknown>)[channel];
+        if (level !== undefined && !isVolume(level))
+          return `${channel} is not a volume from 0 to 1`;
+      }
+      return null;
+    }
+    default:
+      return typeof value === typeof DEFAULT_SETTINGS[key as keyof Settings]
+        ? null
+        : `not a ${typeof DEFAULT_SETTINGS[key as keyof Settings]}`;
+  }
+}
+
 /**
  * Bring a stored settings object, of any version, up to the current one (AC-S3).
  *
@@ -114,21 +175,21 @@ export function migrateSettings(stored: unknown): Settings {
   }
   const raw = stored as Record<string, unknown>;
   const merged: Record<string, unknown> = { ...DEFAULT_SETTINGS };
-  for (const [key, fallback] of Object.entries(DEFAULT_SETTINGS)) {
-    if (key === 'sound' || key === 'schemaVersion' || !(key in raw)) continue;
-    const value = raw[key];
-    const nullable = key === 'reduceMotion';
-    if (key === 'claudeModel') {
-      if (isClaudeModel(value)) merged[key] = value;
-    } else if (
-      typeof value === typeof fallback ||
-      (nullable && (value === null || typeof value === 'boolean'))
-    ) {
-      merged[key] = value;
-    }
+  for (const key of Object.keys(DEFAULT_SETTINGS)) {
+    if (key === 'sound' || key === 'schemaVersion' || !Object.hasOwn(raw, key)) continue;
+    // [S08] A value this build cannot use — wrong type, or a choice it does not offer — is dropped
+    // for the default, never kept for a component to trip on.
+    if (settingProblem(key, raw[key]) === null) merged[key] = raw[key];
   }
-  const sound = typeof raw['sound'] === 'object' && raw['sound'] !== null ? raw['sound'] : {};
-  merged['sound'] = { ...DEFAULT_SETTINGS.sound, ...sound };
+  // One level deeper: each volume on its own, so a stored `{ sfx }` from before the voice channel
+  // keeps its sfx, and a bad level loses only itself.
+  const sound = raw['sound'];
+  const levels =
+    typeof sound === 'object' && sound !== null ? (sound as Record<string, unknown>) : {};
+  merged['sound'] = {
+    sfx: isVolume(levels['sfx']) ? levels['sfx'] : DEFAULT_SETTINGS.sound.sfx,
+    voice: isVolume(levels['voice']) ? levels['voice'] : DEFAULT_SETTINGS.sound.voice,
+  };
   merged['schemaVersion'] = SETTINGS_VERSION;
   return merged as unknown as Settings;
 }
@@ -226,6 +287,17 @@ export class SettingsService {
   reset(): void {
     this.persist(DEFAULT_SETTINGS);
     this._settings.set(DEFAULT_SETTINGS);
+  }
+
+  /**
+   * **[M6.2]** Every setting at once, from an imported file: brought up to this version first, so a
+   * file from an older build loads as a stored object of that age would (AC-S3), and a field this
+   * build does not know — or a value of the wrong type — never gets in.
+   */
+  replace(stored: unknown): void {
+    const next = migrateSettings(stored);
+    this.persist(next);
+    this._settings.set(next);
   }
 }
 

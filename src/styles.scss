@@ -172,6 +172,42 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * [M6.5] A link in running text is the text colour, told apart by its underline (WCAG 1.4.1).
+ * Left to the browser it was Chrome's dark-scheme blue, `rgb(158 158 255)`: no palette token, so
+ * no audit could hold it to anything. The rendered audit (`e2e/contrast.spec.ts`) found it.
+ */
+a {
+  color: var(--plum);
+  text-underline-offset: 2px;
+}
+
+/*
+ * [S08 review] A placeholder is text a learner reads (the key field's says what a key looks like),
+ * so it is held to AA like any other. Left to the browser it was Chrome's grey, `rgb(117 117 117)`:
+ * 3.46:1 on `--well`, and no palette token. The rendered audit measures it since the S08 review.
+ * Firefox also fades placeholders by default; `opacity: 1` keeps the colour the colour.
+ */
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/*
+ * [M6.6] The floor for a box or a slider: 24 × 24 CSS px (WCAG 2.5.8, audit card A11Y-06). The
+ * browser's own are 13 px boxes and a 16 px track. A component may draw them larger, never smaller;
+ * `e2e/contrast.spec.ts` measures every control on every screen as drawn.
+ */
+input[type='checkbox'],
+input[type='radio'] {
+  inline-size: 24px;
+  block-size: 24px;
+}
+
+input[type='range'] {
+  block-size: 24px;
+}
+
 /* Form controls do not inherit the font by default; the rounded face is for everything (A23). */
 button,
 input,

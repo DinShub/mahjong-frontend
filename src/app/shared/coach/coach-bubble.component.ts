@@ -1,11 +1,13 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   afterRenderEffect,
   computed,
   inject,
   input,
+  viewChild,
 } from '@angular/core';
 
 import { shantenName } from '@coach/efficiency.js';
@@ -22,6 +24,7 @@ import { TileComponent } from '@shared/tiles/tile.component';
 import { tileName } from '@shared/tiles/tile-names';
 
 import { CoachFaceComponent } from './coach-face.component';
+import { GLOSSARY } from './glossary';
 
 /** One chip in "every cut, counted". */
 interface Cut {
@@ -85,9 +88,52 @@ function labelOf(marked: boolean, yours: boolean, mark: string, plain: string): 
     <section class="coach" [attr.aria-labelledby]="sayId">
       <mj-coach-face class="face" />
       <div class="bubble">
-        <span class="tag" [attr.data-tone]="tone()" data-testid="coach-grade">
-          {{ gradeWord() }} <i data-testid="coach-basis">{{ verdict().basis }}</i>
-        </span>
+        <div class="head">
+          <span class="tag" [attr.data-tone]="tone()" data-testid="coach-grade">
+            {{ gradeWord() }} <i data-testid="coach-basis">{{ verdict().basis }}</i>
+          </span>
+          <!-- M6.4 (SPEC.md §10.1): the glossary, a native popover — light dismiss, top layer. -->
+          <button
+            type="button"
+            class="terms"
+            [attr.popovertarget]="termsId"
+            [attr.aria-controls]="termsId"
+            data-testid="coach-terms"
+          >
+            Terms
+          </button>
+        </div>
+        <div
+          #glossary
+          class="glossary"
+          popover
+          role="dialog"
+          [id]="termsId"
+          [attr.aria-labelledby]="termsId + '-title'"
+          data-testid="coach-glossary"
+          (beforetoggle)="onGlossaryToggle($event)"
+          (toggle)="onGlossaryShown($event)"
+        >
+          <p class="glossary-title" [id]="termsId + '-title'">Terms</p>
+          <dl>
+            @for (entry of glossaryEntries; track entry.term) {
+              <div class="entry">
+                <dt>{{ entry.term }}</dt>
+                <dd>{{ entry.definition }}</dd>
+              </div>
+            }
+          </dl>
+          <button
+            type="button"
+            class="close"
+            [attr.popovertarget]="termsId"
+            popovertargetaction="hide"
+            #glossaryClose
+            data-testid="coach-glossary-close"
+          >
+            Close
+          </button>
+        </div>
         <p class="say" [id]="sayId" data-testid="coach-say">{{ line() }}</p>
         @if (detail(); as text) {
           <p class="detail" data-testid="coach-detail">{{ text }}</p>
@@ -170,6 +216,76 @@ function labelOf(marked: boolean, yours: boolean, mark: string, plain: string): 
       border-radius: 4px;
       background: var(--card);
       rotate: 45deg;
+    }
+
+    .head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .terms,
+    .close {
+      min-height: 32px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--lilac);
+      color: var(--plum);
+      font: 700 13px/1 var(--font);
+      cursor: pointer;
+    }
+
+    .close {
+      justify-self: end;
+      min-height: 40px;
+      padding: 0 16px;
+    }
+
+    /* The popover: a Mochi card in the top layer, centred (the UA's own placement). */
+    .glossary {
+      width: min(92vw, 30rem);
+      max-height: min(80dvh, 36rem);
+      margin: auto;
+      padding: 16px 18px;
+      border: 0;
+      border-radius: 26px;
+      background: var(--card);
+      color: var(--plum);
+      box-shadow: 0 5px 0 var(--lift);
+      font: 500 14px/1.5 var(--font);
+    }
+
+    .glossary:popover-open {
+      display: grid;
+      gap: 10px;
+    }
+
+    .glossary::backdrop {
+      background: var(--scrim);
+    }
+
+    .glossary-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+    }
+
+    .glossary dl {
+      display: grid;
+      gap: 8px;
+      margin: 0;
+    }
+
+    .glossary dt {
+      font-weight: 800;
+    }
+
+    .glossary dd {
+      margin: 0;
+      color: var(--muted);
     }
 
     .tag {
@@ -376,6 +492,73 @@ export class CoachBubbleComponent {
 
   protected readonly sayId = `mj-coach-say-${String(++nextId)}`;
   protected readonly cutsId = `mj-coach-cuts-${String(nextId)}`;
+  protected readonly termsId = `mj-coach-terms-${String(nextId)}`;
+  protected readonly glossaryEntries = GLOSSARY;
+
+  private readonly glossary = viewChild<ElementRef<HTMLElement>>('glossary');
+  private readonly glossaryClose = viewChild<ElementRef<HTMLButtonElement>>('glossaryClose');
+
+  /**
+   * Open, focus goes to Close; shut, the browser puts it back on Terms, which opened it. Close is
+   * at the end of a list that scrolls on a short screen, so focusing it must not scroll: the
+   * glossary opens at its first term (S08, seen in the visual baseline).
+   */
+  protected onGlossaryShown(event: Event): void {
+    if ((event as Event & { newState?: string }).newState === 'open') {
+      this.glossaryClose()?.nativeElement.focus({ preventScroll: true });
+      const glossary = this.glossary()?.nativeElement;
+      if (glossary !== undefined) glossary.scrollTop = 0;
+    }
+  }
+
+  private escapeGuard: ((event: KeyboardEvent) => void) | null = null;
+
+  /**
+   * While the glossary is open, Escape is the glossary's: it closes it and goes no further. The
+   * game screen binds Escape on the window (`game.component.ts → onKey`) to put back a chosen tile,
+   * or else to *Pass*, and a hint's bubble is up while a prompt waits — without this, closing the
+   * glossary would also do that. A capture listener on the window runs before any other handler.
+   * It goes on at `beforetoggle`, which fires as the popover opens; `toggle` is queued, and an
+   * Escape pressed at once reached the table first (S08).
+   *
+   * **[S08 review]** Tab is the glossary's too: it is a dialog drawn over the page, so focus cycles
+   * inside it (today, Close is all there is to reach) rather than walking on to controls it covers.
+   * `mjFocusTrap` is not used: it starts trapping when it is created, and this popover is in the
+   * page from the start, open or not.
+   */
+  protected onGlossaryToggle(event: Event): void {
+    const open = (event as Event & { newState?: string }).newState === 'open';
+    this.removeEscapeGuard();
+    if (!open) return;
+    this.escapeGuard = (key: KeyboardEvent) => {
+      const element = this.glossary()?.nativeElement;
+      if (element?.matches(':popover-open') !== true) return;
+      if (key.key === 'Escape') {
+        key.preventDefault();
+        key.stopPropagation();
+        element.hidePopover();
+      } else if (key.key === 'Tab') {
+        key.preventDefault();
+        key.stopPropagation();
+        const items = [
+          ...element.querySelectorAll<HTMLElement>(
+            'button, a[href], [tabindex]:not([tabindex="-1"])',
+          ),
+        ];
+        if (items.length === 0) return;
+        const at = items.indexOf(document.activeElement as HTMLElement);
+        const step = key.shiftKey ? -1 : 1;
+        items[at === -1 ? 0 : (at + step + items.length) % items.length]!.focus();
+      }
+    };
+    globalThis.addEventListener('keydown', this.escapeGuard, { capture: true });
+  }
+
+  private removeEscapeGuard(): void {
+    if (this.escapeGuard === null) return;
+    globalThis.removeEventListener('keydown', this.escapeGuard, { capture: true });
+    this.escapeGuard = null;
+  }
 
   protected readonly gradeWord = computed(() => GRADE_WORDS[this.verdict().grade]);
   protected readonly tone = computed(() => gradeTone(this.verdict().grade));
@@ -478,6 +661,7 @@ export class CoachBubbleComponent {
   });
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.removeEscapeGuard());
     // The bubble pops out of the coach once per verdict, after the render that shows it.
     let shown: Verdict | null = null;
     afterRenderEffect(() => {

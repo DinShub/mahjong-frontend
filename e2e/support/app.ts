@@ -197,6 +197,62 @@ export async function dismissResult(page: Page): Promise<void> {
 }
 
 /**
+ * **[M6]** Write records into the browser's own `mahjong-trainer` database, then reload so the app
+ * reads them. The page must already have opened the database once (any screen that reads storage —
+ * Progress, Games, Home — does), so the stores exist at the app's own version and nothing here
+ * creates or upgrades them.
+ */
+export async function seedDatabase(
+  page: Page,
+  stores: Partial<
+    Record<'games' | 'decisions' | 'attempts' | 'srsCards' | 'curatedProgress', unknown[]>
+  >,
+): Promise<void> {
+  await page.evaluate(async (data) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('mahjong-trainer');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const names = Object.keys(data);
+    const transaction = db.transaction(names, 'readwrite');
+    for (const name of names) {
+      for (const record of data[name as keyof typeof data] ?? []) {
+        transaction.objectStore(name).put(record);
+      }
+    }
+    await new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+    db.close();
+  }, stores);
+  await page.reload();
+}
+
+/** How many records each data store of `mahjong-trainer` holds, read straight from the browser. */
+export async function storeCounts(page: Page): Promise<Record<string, number>> {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('mahjong-trainer');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const out: Record<string, number> = {};
+    for (const name of ['games', 'decisions', 'attempts', 'srsCards', 'curatedProgress']) {
+      out[name] = await new Promise<number>((resolve, reject) => {
+        const count = db.transaction(name, 'readonly').objectStore(name).count();
+        count.onsuccess = () => resolve(count.result);
+        count.onerror = () => reject(count.error);
+      });
+    }
+    db.close();
+    return out;
+  });
+}
+
+/**
  * A screenshot for the sprint's evidence folder, when `EVIDENCE_DIR` is set; nothing otherwise.
  * JPEG at CSS pixels, one per project: evidence is for reading, not diffing (the S05 review).
  */

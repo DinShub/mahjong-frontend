@@ -290,6 +290,7 @@ import type { ReplaySpeed, ReplayViewer } from './replay.store';
 
     .scrub input {
       width: 100%;
+      height: 24px;
       accent-color: var(--mj-accent);
     }
 

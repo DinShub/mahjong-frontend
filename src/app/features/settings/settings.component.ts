@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import type { ElementRef } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { RouterLink } from '@angular/router';
@@ -21,8 +31,45 @@ import { SoundService } from '@core/sound/sound.service';
 
 import { COACH_MODES } from '@features/game/setup/setup-options';
 
+import {
+  MAX_IMPORT_BYTES,
+  buildExport,
+  countsOf,
+  describeCounts,
+  exportFileName,
+  tooLargeToImport,
+} from '@core/storage/backup';
+import { announceDataReplaced } from '@core/storage/data-replaced';
+import type { ExportCounts } from '@core/storage/backup';
+import type { ParsedExport } from '@core/storage/backup-import';
+import { StorageService } from '@core/storage/storage.service';
+
+import { FocusTrapDirective } from '@shared/a11y/focus-trap.directive';
 import { BackLinkComponent } from '@shared/nav/back-link.component';
 import { TileComponent } from '@shared/tiles/tile.component';
+
+interface DataMessage {
+  ok: boolean;
+  text: string;
+}
+
+/** `sessionStorage`: a data action's result, kept over the reload a language change needs. */
+const RESULT_KEY = 'mj.data.result';
+
+/** The result kept over a reload, if there is one; it is shown once, then forgotten. */
+function takeStashedResult(): DataMessage | null {
+  try {
+    const raw = globalThis.sessionStorage?.getItem(RESULT_KEY) ?? null;
+    if (raw === null) return null;
+    globalThis.sessionStorage.removeItem(RESULT_KEY);
+    const value = JSON.parse(raw) as Partial<DataMessage>;
+    return typeof value.ok === 'boolean' && typeof value.text === 'string'
+      ? { ok: value.ok, text: value.text }
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Every preference, in one place.
@@ -50,7 +97,7 @@ import { TileComponent } from '@shared/tiles/tile.component';
 @Component({
   selector: 'mj-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BackLinkComponent, FormsModule, RouterLink, TileComponent],
+  imports: [BackLinkComponent, FocusTrapDirective, FormsModule, RouterLink, TileComponent],
   host: { class: 'mj-settings', '[attr.data-testid]': '"settings"' },
   template: `
     <main>
@@ -65,8 +112,8 @@ import { TileComponent } from '@shared/tiles/tile.component';
         <!-- No theme control: dark Mochi is the only look (SPEC.md A21). The tile set below is a
              tile-face setting, not a theme. -->
         <div class="field">
-          <span class="label" i18n="@@settings.tileSet">Tile set</span>
-          <div class="group" role="radiogroup" aria-label="Tile set">
+          <span class="label" id="mj-tile-set" i18n="@@settings.tileSet">Tile set</span>
+          <div class="group" role="radiogroup" aria-labelledby="mj-tile-set">
             @for (option of tileSets; track option.value) {
               <button
                 type="button"
@@ -127,8 +174,8 @@ import { TileComponent } from '@shared/tiles/tile.component';
         <h2 i18n="@@settings.play">Play</h2>
 
         <div class="field">
-          <span class="label" i18n="@@settings.discardMode">Discard mode</span>
-          <div class="group" role="radiogroup" aria-label="Discard mode">
+          <span class="label" id="mj-discard-mode" i18n="@@settings.discardMode">Discard mode</span>
+          <div class="group" role="radiogroup" aria-labelledby="mj-discard-mode">
             @for (option of discardModes; track option.value) {
               <button
                 type="button"
@@ -149,8 +196,8 @@ import { TileComponent } from '@shared/tiles/tile.component';
         </div>
 
         <div class="field">
-          <span class="label" i18n="@@settings.yakuNames">Yaku names</span>
-          <div class="group" role="radiogroup" aria-label="Yaku names">
+          <span class="label" id="mj-yaku-names" i18n="@@settings.yakuNames">Yaku names</span>
+          <div class="group" role="radiogroup" aria-labelledby="mj-yaku-names">
             @for (option of yakuNamings; track option.value) {
               <button
                 type="button"
@@ -169,8 +216,8 @@ import { TileComponent } from '@shared/tiles/tile.component';
         </div>
 
         <div class="field">
-          <span class="label" i18n="@@settings.tileNames">Tile names</span>
-          <div class="group" role="radiogroup" aria-label="Tile names">
+          <span class="label" id="mj-tile-names" i18n="@@settings.tileNames">Tile names</span>
+          <div class="group" role="radiogroup" aria-labelledby="mj-tile-names">
             @for (option of tileNamings; track option.value) {
               <button
                 type="button"
@@ -189,10 +236,10 @@ import { TileComponent } from '@shared/tiles/tile.component';
       </section>
 
       <section class="panel">
-        <h2>Bots</h2>
+        <h2 i18n="@@settings.bots">Bots</h2>
 
         <div class="field">
-          <span class="label" id="mj-bot-level">Bot level</span>
+          <span class="label" id="mj-bot-level" i18n="@@settings.botLevel">Bot level</span>
           <div class="group" role="radiogroup" aria-labelledby="mj-bot-level">
             @for (option of botLevels; track option.value) {
               <button
@@ -255,7 +302,7 @@ import { TileComponent } from '@shared/tiles/tile.component';
 
       <!-- M5.1 (SPEC.md §8.1, A18, A19). -->
       <section class="panel" aria-labelledby="mj-claude-heading" data-testid="claude-settings">
-        <h2 id="mj-claude-heading">Claude coach</h2>
+        <h2 id="mj-claude-heading" i18n="@@settings.claude">Claude coach</h2>
         <p class="hint" data-testid="claude-key-note">
           Optional. With your own Anthropic API key, Claude can explain a verdict and answer your
           questions about a position. The key stays in this browser and goes only to Anthropic, with
@@ -343,7 +390,7 @@ import { TileComponent } from '@shared/tiles/tile.component';
         }
 
         <div class="field">
-          <span class="label" id="mj-claude-model">Model</span>
+          <span class="label" id="mj-claude-model" i18n="@@settings.claudeModel">Model</span>
           <div class="group" role="radiogroup" aria-labelledby="mj-claude-model">
             @for (model of models; track model.id) {
               <button
@@ -406,8 +453,8 @@ import { TileComponent } from '@shared/tiles/tile.component';
       </section>
 
       <section class="panel">
-        <h2 i18n="@@settings.motion">Motion</h2>
-        <div class="group" role="radiogroup" aria-label="Motion">
+        <h2 id="mj-motion" i18n="@@settings.motion">Motion</h2>
+        <div class="group" role="radiogroup" aria-labelledby="mj-motion">
           @for (option of motions; track option.label) {
             <button
               type="button"
@@ -425,8 +472,8 @@ import { TileComponent } from '@shared/tiles/tile.component';
       </section>
 
       <section class="panel">
-        <h2 i18n="@@settings.language">Language</h2>
-        <div class="group" role="radiogroup" aria-label="Language">
+        <h2 id="mj-language" i18n="@@settings.language">Language</h2>
+        <div class="group" role="radiogroup" aria-labelledby="mj-language">
           @for (option of locales; track option.value) {
             <button
               type="button"
@@ -447,6 +494,139 @@ import { TileComponent } from '@shared/tiles/tile.component';
       <button type="button" class="ghost reset" data-testid="reset-settings" (click)="reset()">
         <ng-container i18n="@@settings.reset">Reset to defaults</ng-container>
       </button>
+
+      <!-- M6.2 (SPEC.md A20, §5.4; AC-S1, AC-S2). -->
+      <section class="panel" aria-labelledby="mj-data-heading" data-testid="data-settings">
+        <h2 id="mj-data-heading" i18n="@@settings.data">Your data</h2>
+        <p class="hint">
+          Your games, drill answers, review cards and settings are kept in this browser and nowhere
+          else. Export them to keep a copy or to move them to another browser. Your Claude key is
+          never in the file.
+          <a routerLink="/privacy">Privacy</a>
+        </p>
+        <div class="group">
+          <button
+            type="button"
+            data-testid="data-export"
+            [disabled]="dataBusy()"
+            (click)="exportData()"
+          >
+            Export
+          </button>
+          <button
+            type="button"
+            data-testid="data-import"
+            [disabled]="dataBusy()"
+            (click)="fileInput.click()"
+          >
+            Import a file…
+          </button>
+          <input
+            #fileInput
+            type="file"
+            accept=".json,application/json"
+            hidden
+            data-testid="data-import-file"
+            (change)="pickFile(fileInput)"
+          />
+          <button
+            type="button"
+            class="danger"
+            data-testid="data-reset"
+            [disabled]="dataBusy()"
+            (click)="confirmingReset.set(true)"
+          >
+            Reset everything
+          </button>
+        </div>
+        @if (dataMessage(); as message) {
+          <p
+            #dataResult
+            class="result"
+            tabindex="-1"
+            [class.bad]="!message.ok"
+            [attr.role]="message.ok ? 'status' : 'alert'"
+            data-testid="data-result"
+            [attr.data-ok]="message.ok"
+          >
+            {{ message.text }}
+          </p>
+        }
+      </section>
+
+      @if (pendingImport(); as pending) {
+        <div class="scrim" aria-hidden="true" (click)="pendingImport.set(null)"></div>
+        <div
+          class="modal"
+          mjFocusTrap
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="mj-import-title"
+          aria-describedby="mj-import-body"
+          data-testid="import-confirm"
+          (keydown.escape)="pendingImport.set(null)"
+        >
+          <h2 id="mj-import-title">Replace everything with this file?</h2>
+          <div id="mj-import-body">
+            <p data-testid="import-summary">
+              Exported {{ when(pending.exportedAt) }}: {{ describe(pending.counts) }}, and its
+              settings.
+            </p>
+            <p>Everything in this browser now is replaced by it. Your Claude key stays as it is.</p>
+          </div>
+          <div class="group">
+            <button
+              type="button"
+              class="danger"
+              data-testid="import-yes"
+              (click)="importData(pending)"
+            >
+              Replace everything
+            </button>
+            <button
+              type="button"
+              data-testid="import-no"
+              data-autofocus
+              (click)="pendingImport.set(null)"
+            >
+              Keep what I have
+            </button>
+          </div>
+        </div>
+      }
+
+      @if (confirmingReset()) {
+        <div class="scrim" aria-hidden="true" (click)="confirmingReset.set(false)"></div>
+        <div
+          class="modal"
+          mjFocusTrap
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="mj-reset-title"
+          aria-describedby="mj-reset-body"
+          data-testid="reset-confirm"
+          (keydown.escape)="confirmingReset.set(false)"
+        >
+          <h2 id="mj-reset-title">Reset everything?</h2>
+          <p id="mj-reset-body">
+            Every game, drill answer, review card and setting in this browser is deleted, and your
+            Claude key is forgotten. Export first if you want a copy.
+          </p>
+          <div class="group">
+            <button type="button" class="danger" data-testid="reset-yes" (click)="resetData()">
+              Reset everything
+            </button>
+            <button
+              type="button"
+              data-testid="reset-no"
+              data-autofocus
+              (click)="confirmingReset.set(false)"
+            >
+              Keep it all
+            </button>
+          </div>
+        </div>
+      }
     </main>
   `,
   styles: `
@@ -576,8 +756,8 @@ import { TileComponent } from '@shared/tiles/tile.component';
     }
 
     .check input {
-      width: 22px;
-      height: 22px;
+      width: 24px;
+      height: 24px;
       accent-color: var(--go);
     }
 
@@ -593,6 +773,7 @@ import { TileComponent } from '@shared/tiles/tile.component';
 
     .slider input {
       width: 100%;
+      height: 24px;
       accent-color: var(--go);
     }
 
@@ -653,6 +834,38 @@ import { TileComponent } from '@shared/tiles/tile.component';
     button:disabled {
       cursor: default;
       opacity: 0.6;
+    }
+
+    button.danger {
+      background: var(--berry);
+      color: var(--face-ink);
+      box-shadow: 0 3px 0 var(--berry-soft);
+    }
+
+    .scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: var(--scrim);
+    }
+
+    .modal {
+      position: fixed;
+      inset-block-start: 50%;
+      inset-inline-start: 50%;
+      z-index: 41;
+      display: grid;
+      gap: 0.75rem;
+      width: min(92vw, 440px);
+      padding: 1.15rem 1.25rem 1.25rem;
+      border-radius: 26px;
+      background: var(--card);
+      box-shadow: 0 5px 0 var(--lift);
+      translate: -50% -50%;
+    }
+
+    .modal p {
+      margin: 0 0 0.5rem;
     }
   `,
 })
@@ -797,6 +1010,176 @@ export class SettingsComponent {
         ? { ok: true, text: `The key works with ${claudeModel(model).label}.` }
         : { ok: false, text: failure.message },
     );
+  }
+
+  // --- Your data (M6.2) ----------------------------------------------------------------------
+
+  private readonly storage = inject(StorageService);
+  private readonly injector = inject(Injector);
+  private readonly dataResult = viewChild<ElementRef<HTMLElement>>('dataResult');
+
+  protected readonly dataBusy = signal(false);
+  /** The last action's result; one kept over a language reload is shown again (see {@link report}). */
+  protected readonly dataMessage = signal<DataMessage | null>(takeStashedResult());
+  /** A result kept over a language reload gets focus too, once it is drawn. */
+  protected readonly keptResultFocus =
+    this.dataMessage() === null
+      ? null
+      : afterNextRender(() => this.dataResult()?.nativeElement.focus());
+
+  /**
+   * Say how an action went, and put focus on the saying: the button that started it was disabled
+   * while it ran, and a confirmation that closed took focus with it. **[S08]** With `reload`, the
+   * import or reset changed the language, so the page must reload to install it: the message is
+   * kept in this tab's `sessionStorage` and shown again after the reload.
+   */
+  private report(message: DataMessage, reload = false): void {
+    this.dataMessage.set(message);
+    if (reload) {
+      try {
+        globalThis.sessionStorage?.setItem(RESULT_KEY, JSON.stringify(message));
+      } catch {
+        // Storage refused: the reload still has to happen; the message is what is lost.
+      }
+      globalThis.location?.reload();
+      return;
+    }
+    afterNextRender(() => this.dataResult()?.nativeElement.focus(), { injector: this.injector });
+  }
+  /** A file that passed every check, waiting for *Replace everything*. */
+  protected readonly pendingImport = signal<ParsedExport | null>(null);
+  protected readonly confirmingReset = signal(false);
+
+  protected describe(counts: ExportCounts): string {
+    return describeCounts(counts);
+  }
+
+  protected when(iso: string): string {
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime())
+      ? 'at an unknown time'
+      : `on ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`;
+  }
+
+  /** One JSON file of everything (`SPEC.md` §5.4), downloaded. The key is not in it (AC-C5). */
+  protected async exportData(): Promise<void> {
+    this.dataBusy.set(true);
+    this.dataMessage.set(null);
+    try {
+      const now = Date.now();
+      const stores = await this.storage.readAll();
+      const file = buildExport(stores, this.settings.settings(), now);
+      const blob = new Blob([JSON.stringify(file)], { type: 'application/json' });
+      // [S08] Said now, not on the day the file is needed: Import would refuse it (A30, L.11).
+      const tooLarge = tooLargeToImport(blob.size);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = exportFileName(now);
+      link.click();
+      // After the click has handed the download over; revoking at once can cancel it in Safari.
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      const exported = `Exported ${describeCounts(countsOf(stores))}, and your settings.`;
+      this.report(
+        tooLarge
+          ? {
+              ok: false,
+              text: `${exported} But the file is ${String(Math.round(blob.size / 1_048_576))} MB, more than Import reads back (${String(MAX_IMPORT_BYTES / 1_048_576)} MB), so it cannot restore this data yet.`,
+            }
+          : { ok: true, text: exported },
+      );
+    } catch (error) {
+      this.report({
+        ok: false,
+        text: `The export failed: ${error instanceof Error ? error.message : String(error)}`,
+      });
+    } finally {
+      this.dataBusy.set(false);
+    }
+  }
+
+  /**
+   * A file was picked: check all of it before anything changes (AC-S2). A file that passes opens
+   * the confirmation; one that does not says why, and nothing changes.
+   */
+  protected async pickFile(input: HTMLInputElement): Promise<void> {
+    const picked = input.files?.[0];
+    // The same file picked twice in a row must still fire `change`.
+    input.value = '';
+    if (picked === undefined) return;
+    this.dataBusy.set(true);
+    this.dataMessage.set(null);
+    try {
+      const { parseExport } = await import('@core/storage/backup-import');
+      // A file far too big to be an export is refused by its size, without reading it.
+      const text = tooLargeToImport(picked.size) ? '' : await picked.text();
+      const outcome = parseExport(text, picked.size);
+      if (outcome.ok) this.pendingImport.set(outcome.file);
+      else this.report({ ok: false, text: outcome.reason });
+    } catch (error) {
+      this.report({
+        ok: false,
+        text: `The file could not be read, so nothing was changed. (${error instanceof Error ? error.message : String(error)})`,
+      });
+    } finally {
+      this.dataBusy.set(false);
+    }
+  }
+
+  /** *Replace everything*: the stores in one transaction, then the settings (AC-S1). */
+  protected async importData(file: ParsedExport): Promise<void> {
+    this.pendingImport.set(null);
+    this.dataBusy.set(true);
+    const locale = this.settings.locale();
+    try {
+      await this.storage.replaceAll(file.stores);
+      this.settings.replace(file.settings);
+      this.claude.forgetSummary();
+      announceDataReplaced(globalThis.localStorage, Date.now());
+      // Translations are installed before the app starts, so another language needs a reload.
+      this.report(
+        { ok: true, text: `Imported ${describeCounts(file.counts)}, and the file's settings.` },
+        this.settings.locale() !== locale,
+      );
+    } catch (error) {
+      this.report({
+        ok: false,
+        text: `The import failed and nothing was changed: ${error instanceof Error ? error.message : String(error)}`,
+      });
+    } finally {
+      this.dataBusy.set(false);
+    }
+  }
+
+  /** *Reset everything*: every store emptied, the settings back to defaults, the key forgotten. */
+  protected async resetData(): Promise<void> {
+    this.confirmingReset.set(false);
+    this.dataBusy.set(true);
+    const locale = this.settings.locale();
+    try {
+      await this.storage.clearAll();
+      this.settings.reset();
+      this.cancelTest();
+      this.keys.forget();
+      this.keyDraft.set('');
+      this.testResult.set(null);
+      this.claude.forgetSummary();
+      announceDataReplaced(globalThis.localStorage, Date.now());
+      this.report(
+        {
+          ok: true,
+          text: 'Everything is reset: no games, answers or cards, default settings, and no Claude key.',
+        },
+        this.settings.locale() !== locale,
+      );
+    } catch (error) {
+      this.report({
+        ok: false,
+        text: `The reset failed and nothing was deleted: ${error instanceof Error ? error.message : String(error)}`,
+      });
+    } finally {
+      this.dataBusy.set(false);
+    }
   }
 
   protected onVolume(channel: 'sfx' | 'voice', event: Event): void {

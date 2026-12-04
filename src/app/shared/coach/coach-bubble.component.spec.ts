@@ -11,6 +11,7 @@ import { voiceLine } from '@coach/voice.js';
 import { analyzeWaits, gradeWaits } from '@coach/waits.js';
 
 import { CoachBubbleComponent } from './coach-bubble.component';
+import { GLOSSARY } from './glossary';
 
 /**
  * D.10 — the coach bubble: the tile-faced coach, the speech bubble (grade tag, voice line, *In
@@ -145,5 +146,35 @@ describe('CoachBubbleComponent', () => {
     expect(root.querySelector('[data-testid="coach-cuts"]')).toBeNull();
     expect(text(root, 'coach-grade')).toBe('Not quite exact');
     expect(text(root, 'coach-say')).toBe("Let's check: this hand waits on 3m, 6m and 1z.");
+  });
+
+  // M6.4 (SPEC.md §10.1): every verdict card carries the glossary, a native popover.
+  it('carries the seven glossary terms behind a Terms button that controls them', () => {
+    const root = render(gradeEfficiency(efficiency, '3m'));
+    const button = root.querySelector('[data-testid="coach-terms"]');
+    const glossary = root.querySelector<HTMLElement>('[data-testid="coach-glossary"]');
+    expect(button?.textContent?.trim()).toBe('Terms');
+    expect(glossary).not.toBeNull();
+    expect(glossary?.hasAttribute('popover')).toBe(true);
+    expect(button?.getAttribute('popovertarget')).toBe(glossary?.id);
+    expect(button?.getAttribute('aria-controls')).toBe(glossary?.id);
+    expect(glossary?.getAttribute('role')).toBe('dialog');
+    expect(document.getElementById(glossary?.getAttribute('aria-labelledby') ?? '')).not.toBeNull();
+    const terms = [...(glossary?.querySelectorAll('dt') ?? [])].map((dt) => dt.textContent?.trim());
+    expect(terms).toEqual(GLOSSARY.map((entry) => entry.term));
+    expect(terms).toEqual(['Shanten', 'Ukeire', 'Genbutsu', 'Suji', 'Kabe', 'One-chance', 'Fu']);
+    for (const dd of glossary?.querySelectorAll('dd') ?? []) {
+      expect(dd.textContent?.trim().length).toBeGreaterThan(40);
+    }
+  });
+
+  it('gives two bubbles on one page their own glossary ids', () => {
+    const first = render(gradeEfficiency(efficiency, '3m'));
+    const second = TestBed.createComponent(HostComponent);
+    second.componentRef.setInput('verdict', gradeEfficiency(efficiency, '4p'));
+    second.detectChanges();
+    const id = (root: HTMLElement) =>
+      root.querySelector('[data-testid="coach-glossary"]')?.id ?? '';
+    expect(id(first)).not.toBe(id(second.nativeElement as HTMLElement));
   });
 });

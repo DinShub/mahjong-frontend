@@ -197,8 +197,12 @@ export function difficultyFor(accuracy: number | null): Difficulty {
   return accuracy < 0.8 ? 'normal' : 'hard';
 }
 
-function percent(value: number): string {
-  return `${String(Math.round(value * 100))}%`;
+/**
+ * Whole percent, from the counts rather than the ratio: `115 / 200` is 57.5 %, and `0.575 * 100` is
+ * 57.49999… in floating point, which would round to 57 (M6.1: Progress shows the same number).
+ */
+export function percentOf(correct: number, answered: number): string {
+  return answered === 0 ? '' : `${String(Math.round((100 * correct) / answered))}%`;
 }
 
 /**
@@ -238,7 +242,7 @@ export function whatNext(stats: StudyStats): FocusItem {
     );
     accuracy = weakest.last50.accuracy;
     const { correct, answered } = weakest.last50;
-    const record = `${String(correct)} of ${String(answered)} right (${percent(accuracy ?? 0)})`;
+    const record = `${String(correct)} of ${String(answered)} right (${percentOf(correct, answered)})`;
     if (weakest.skill === 'game') {
       const pick = drillForGames(stats);
       drillType = pick.drillType;

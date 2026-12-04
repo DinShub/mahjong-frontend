@@ -4,6 +4,7 @@ import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from 
 
 import { CoachService, exposeCoachForTests } from '@core/coach/coach.service';
 import { SettingsService } from '@core/settings/settings.service';
+import { reloadWhenDataReplaced } from '@core/storage/data-replaced';
 
 import { TileSpriteService } from '@shared/tiles/tile-sprite.service';
 
@@ -25,6 +26,8 @@ export const appConfig: ApplicationConfig = {
       // Constructing the settings service here is what puts the stored motion preference on the
       // page before first paint (and upgrades stored settings from an older schema, once).
       inject(SettingsService);
+      // [S08, A30] An import or reset in another tab replaced everything this one holds in memory.
+      reloadWhenDataReplaced(globalThis, () => globalThis.location.reload());
       // Start the tile sheet on its way at boot rather than when the board mounts: it is a separate
       // request, and the home screen is a head start. Not awaited — a board that renders before its
       // art is a board with tiles a moment later, and blocking the app on an image is worse.

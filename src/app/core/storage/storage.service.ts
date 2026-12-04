@@ -1,6 +1,6 @@
 import { Injectable, InjectionToken, inject } from '@angular/core';
 
-import { allRecords, committed, getRecord, openDatabase, putRecord } from './database';
+import { allRecords, committed, done, getRecord, openDatabase, putRecord } from './database';
 import type {
   AttemptRecord,
   CuratedProgressRecord,
@@ -8,6 +8,7 @@ import type {
   GameRecord,
   MetaRecord,
   SrsCardRecord,
+  StoreName,
 } from './schema';
 
 /** Where the database comes from. The browser's own by default; tests hand in an in-memory one. */
@@ -74,8 +75,9 @@ export class StorageService {
    * Ask the browser not to evict this site's data, once per browser.
    *
    * `SPEC.md` A20. The answer is stored so the question is never repeated — some browsers show a
-   * prompt for it, and a prompt on every game would be a nag. Called when the first game starts,
-   * which is the first moment there is something worth keeping.
+   * prompt for it, and a prompt on every game would be a nag. Called at the first moment there is
+   * something worth keeping: a game starts, a drill is answered, or a file is imported (**[S08]**:
+   * before, only the game, so a learner who only drilled was never asked).
    */
   ensurePersistence(): Promise<PersistenceRecord | null> {
     this.persistenceAsked ??= this.askForPersistence().catch(() => null);
@@ -277,6 +279,7 @@ export class StorageService {
       throw failure ?? error;
     }
     if (failure !== null) throw failure;
+    void this.ensurePersistence();
     return { card };
   }
 
@@ -304,4 +307,78 @@ export class StorageService {
   async allCuratedProgress(): Promise<CuratedProgressRecord[]> {
     return allRecords(await this.db(), 'curatedProgress');
   }
+
+  // -------------------------------------------------------------------------
+  // Everything at once (M6.2: export, import, reset — SPEC.md A20, §5.4)
+  // -------------------------------------------------------------------------
+
+  /** Every record of every data store, read in one transaction so the copy is of one moment. */
+  async readAll(): Promise<DataStores> {
+    const db = await this.db();
+    const transaction = db.transaction([...DATA_STORES], 'readonly');
+    const reads = DATA_STORES.map((store) => done(transaction.objectStore(store).getAll()));
+    const [games, decisions, attempts, srsCards, curatedProgress] = await Promise.all(reads);
+    return {
+      games: games as GameRecord[],
+      decisions: decisions as DecisionRecord[],
+      attempts: attempts as AttemptRecord[],
+      srsCards: srsCards as SrsCardRecord[],
+      curatedProgress: curatedProgress as CuratedProgressRecord[],
+    };
+  }
+
+  /**
+   * Replace every data store's contents, in one transaction: every store is emptied and refilled,
+   * or — if anything fails — none is touched. `meta` stays: it is about this browser (the
+   * persistence answer, when the database was made), not about the learner's practice.
+   */
+  async replaceAll(stores: DataStores): Promise<void> {
+    const db = await this.db();
+    const transaction = db.transaction([...DATA_STORES], 'readwrite');
+    let failure: unknown = null;
+    try {
+      for (const name of DATA_STORES) {
+        const store = transaction.objectStore(name);
+        store.clear();
+        for (const record of stores[name]) store.put(record);
+      }
+    } catch (error) {
+      // A record IndexedDB will not take (no key, not cloneable) throws here, synchronously.
+      failure = error;
+      transaction.abort();
+    }
+    try {
+      await committed(transaction);
+    } catch (error) {
+      throw failure ?? error;
+    }
+    // An import is data worth keeping; a reset (every store empty) is not.
+    if (DATA_STORES.some((name) => stores[name].length > 0)) void this.ensurePersistence();
+  }
+
+  /** **Reset everything**: every data store emptied, in one transaction. */
+  clearAll(): Promise<void> {
+    return this.replaceAll(emptyStores());
+  }
+}
+
+/** The stores that hold the learner's practice: everything an export carries. */
+export const DATA_STORES = [
+  'games',
+  'decisions',
+  'attempts',
+  'srsCards',
+  'curatedProgress',
+] as const satisfies readonly StoreName[];
+
+export interface DataStores {
+  games: GameRecord[];
+  decisions: DecisionRecord[];
+  attempts: AttemptRecord[];
+  srsCards: SrsCardRecord[];
+  curatedProgress: CuratedProgressRecord[];
+}
+
+export function emptyStores(): DataStores {
+  return { games: [], decisions: [], attempts: [], srsCards: [], curatedProgress: [] };
 }

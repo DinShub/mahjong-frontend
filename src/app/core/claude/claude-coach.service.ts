@@ -170,6 +170,14 @@ export class ClaudeCoachService {
    */
   readonly lastSummary = this._lastSummary.asReadonly();
 
+  /**
+   * **[M6.2]** Drop the kept study summary: after a reset or an import it was written from numbers
+   * this browser no longer has.
+   */
+  forgetSummary(): void {
+    this._lastSummary.set(null);
+  }
+
   /** The model the next request will use. */
   model(): ClaudeModelId {
     return this.settings.claudeModel();

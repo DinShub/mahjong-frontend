@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Mahjong Trainer's icon: one Mochi tile, the 1 pin, drawn as geometry here (first party, ASSETS.md). -->
+  <rect x="10" y="6" width="44" height="56" rx="10" fill="#c58ca2"/>
+  <rect x="10" y="2" width="44" height="54" rx="10" fill="#f6f1ea"/>
+  <circle cx="32" cy="29" r="15" fill="#2d2a4a"/>
+  <circle cx="32" cy="29" r="11" fill="#ff8bab"/>
+  <circle cx="32" cy="29" r="5" fill="#f6f1ea"/>
+</svg>

@@ -126,6 +126,30 @@ export function isDue(card: SrsCard, now: number): boolean {
   return !card.mastered && card.dueAt <= now;
 }
 
+/** **[M6.1]** The review boxes, as Progress shows them (`SPEC.md` §7.5). */
+export interface BoxCounts {
+  /** Cards in box 1 to 5 that are still being learned; a mastered card is not in any. */
+  boxes: [number, number, number, number, number];
+  mastered: number;
+  /** Cards due now: in a box, and their day has come. */
+  due: number;
+  /** Every card, mastered included. */
+  total: number;
+}
+
+export function boxCounts(cards: readonly SrsCard[], now: number): BoxCounts {
+  const counts: BoxCounts = { boxes: [0, 0, 0, 0, 0], mastered: 0, due: 0, total: cards.length };
+  for (const card of cards) {
+    if (card.mastered) {
+      counts.mastered++;
+      continue;
+    }
+    counts.boxes[card.box - 1] = counts.boxes[card.box - 1]! + 1;
+    if (isDue(card, now)) counts.due++;
+  }
+  return counts;
+}
+
 /** Due cards, oldest due first, so a short session takes the ones that have waited longest. */
 export function dueCards(cards: readonly SrsCard[], now: number): SrsCard[] {
   return cards

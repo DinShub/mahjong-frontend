@@ -9,7 +9,7 @@ import { consoleErrors, expectAccessible, useSettings } from './support/app';
 
 // [S06] Review and Games are built (M4.6, M4.7): `review.spec.ts`, `coached.spec.ts`.
 // [S07] Progress is built (M5.7, its What next): `claude.spec.ts`.
-const PLACEHOLDERS = [{ path: '/privacy', heading: 'Privacy' }];
+// [M6.3] Privacy is built, so there is no placeholder left: every route is a real screen.
 
 test.describe('home', () => {
   test('a first visit shows the hub, and every link leads somewhere that works', async ({
@@ -50,16 +50,29 @@ test.describe('home', () => {
 });
 
 test.describe('routes', () => {
-  for (const { path, heading } of PLACEHOLDERS) {
-    test(`${path} loads directly and says what is coming`, async ({ page }) => {
-      await page.goto(path);
-      await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-      await expect(page.getByTestId('placeholder-milestone')).toContainText(/M\d/);
-      await expectAccessible(page);
-      await page.getByTestId('placeholder-home').click();
-      await expect(page).toHaveURL(/\/$/);
-    });
-  }
+  // M6.3 (SPEC.md §10.5): the privacy page loads directly, says the four things §10.5 asks for,
+  // and links to the Settings where each is done; Settings links back to it.
+  test('/privacy loads directly and says what is kept, what is sent, and how to take it away', async ({
+    page,
+  }) => {
+    const errors = consoleErrors(page);
+    await page.goto('/privacy');
+    await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible();
+    await expect(page.getByTestId('privacy-stored')).toContainText('in this browser');
+    await expect(page.getByTestId('privacy-sent')).toContainText('Without a Claude key, nothing.');
+    await expect(page.getByTestId('privacy-sent')).toContainText('No analytics, no cookies');
+    for (const words of ['Export', 'Reset everything', 'Forget key']) {
+      await expect(page.getByTestId('privacy-control')).toContainText(words);
+    }
+    await expectAccessible(page);
+    await page.getByTestId('privacy-control').getByRole('link', { name: 'Settings' }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await page.getByTestId('data-settings').getByRole('link', { name: 'Privacy' }).click();
+    await expect(page).toHaveURL(/\/privacy$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/settings$/);
+    expect(errors).toEqual([]);
+  });
 
   test('/games with no games says so, with a way to play one', async ({ page }) => {
     await page.goto('/games');

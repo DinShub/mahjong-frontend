@@ -34,7 +34,8 @@ and requires no attribution; the credit above is courtesy, and it stays regardle
 - **Shipped as one sprite sheet**, `public/tiles/traditional.svg`, generated from those files by
   `npm run build:tiles` and committed. `npm run check:tiles` fails if it has drifted from the
   vendored input, the same rule the contract and the test fixtures get.
-- **One request, 284 kB raw / ~22 kB gzipped.** Fetched rather than inlined into the JS bundle:
+- **One request, 290.9 kB raw / 21.9 kB gzipped** (290,883 and 21,869 bytes, re-measured for M6.10;
+  the 284 first written here was KiB). Fetched rather than inlined into the JS bundle:
   that is `docs/08` §3's _"a single request"_, it keeps the art out of the app's cache key, and
   22 kB against a 350 kB budget is not worth arguing about.
 
@@ -76,8 +77,9 @@ commit, file hashes and the reasoning in
 [`PROVENANCE.md`](vendor/m-plus-rounded-1c/PROVENANCE.md).
 
 - **Shipped as three subset `woff2` files**, `public/fonts/mplus-rounded-1c-{500,700,800}.woff2`,
-  76.4 KB together against docs/08 §8's 150 KB. `npm run build:font` cuts them from the pinned
-  source (each download checked against its git blob hash). `npm run check:font` reads the
+  78.2 kB together (78,192 bytes, i.e. 76.4 KiB; re-measured for M6.10) against docs/08 §8's
+  150 KB. `npm run build:font` cuts them from the pinned source (each download checked against its
+  git blob hash). `npm run check:font` reads the
   shipped woff2 files themselves and fails CI if they stop mapping a character the app draws.
 - **What the subset holds:** Latin, the punctuation the English copy uses, the four winds, `局`,
   the language picker's `日本語`, and every non-ASCII character in `yaku-names.ts` **that the font
@@ -101,13 +103,36 @@ vendored art; the kanji in the interface come from the subset above.
 
 ## Sound
 
-None yet. Sound is M5, and open decision 8 — _"voice clips: record vs license"_ — defaults to **ship
-silent**. Each clip gets a row here before it is committed, under the same rule as the tiles.
+| Asset                                           | Origin                                                                    | Licence                     |
+| ----------------------------------------------- | ------------------------------------------------------------------------- | --------------------------- |
+| Effects: discard, draw, call, riichi, win, tick | Synthesised in the browser from oscillators and noise, `sound.service.ts` | Project-owned (first party) |
+| Voice calls                                     | None shipped                                                              | N/A                         |
+
+**No audio file ships.** Each effect is a table of tones in
+[`src/app/core/sound/sound.service.ts`](src/app/core/sound/sound.service.ts), rendered once into an
+`AudioBuffer` when the first gesture unlocks audio: there is no sample, so there is no licence
+question. Open decision 8 — _"voice clips: record vs license"_ — still defaults to **ship silent**: the
+voice channel exists (`registerVoice`) and nothing fills it. A clip gets a row here before it is
+committed, under the same rule as the tiles.
 
 ## Icons and images
 
-None. Every glyph in the interface is text or an inline SVG drawn in a component. `favicon.ico` is a
-placeholder from the Angular CLI scaffold.
+| Asset                | Origin                                                  | Licence                     |
+| -------------------- | ------------------------------------------------------- | --------------------------- |
+| `public/favicon.svg` | This repository: one Mochi tile, the 1 pin, as geometry | Project-owned (first party) |
+
+Every other glyph in the interface is text or an inline SVG drawn in a component. **[M6.10]** The
+`favicon.ico` the Angular CLI scaffold left here — Angular's logo, a placeholder this file had flagged
+since S01 — is gone, so the shared link shows no one else's mark.
+
+## Re-verified for M6.10 (4 December 2026)
+
+Before the link is shared (`SPEC.md` E14): every file the production build ships, listed from
+`dist/frontend/browser`, against this register. Besides the code (`*.js`, one `styles-*.css`) and
+`index.html`, the build ships exactly `favicon.svg`, `fonts/mplus-rounded-1c-{500,700,800}.woff2` and
+`tiles/traditional.svg`, each with a row above; the sizes were measured again, and the licence texts
+are where the rows say. `test/assets/register.test.ts` now fails when a file under `public/` has no
+row here, so the register cannot fall behind again.
 
 ---
 
