@@ -274,8 +274,11 @@ export async function selfPlayAsync(options: SelfPlayOptions): Promise<SelfPlayR
  */
 export function yieldToEventLoop(): Promise<void> {
   return new Promise((resolve) => {
-    // The coach is pure TypeScript with no DOM types: the one global it uses is named here.
-    const Channel = (globalThis as { MessageChannel?: new () => MessagePair }).MessageChannel;
+    // The coach is pure TypeScript with no DOM types: the one global it uses is named here. Through
+    // `unknown`, because where Node's types are loaded (the specs) its `MessagePort` has no
+    // `onmessage` in its declaration, though Node's port has one at run time.
+    const Channel = (globalThis as unknown as { MessageChannel?: new () => MessagePair })
+      .MessageChannel;
     if (Channel === undefined) {
       setTimeout(resolve, 0);
       return;

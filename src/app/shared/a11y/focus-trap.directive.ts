@@ -1,5 +1,4 @@
-import { DOCUMENT } from '@angular/common';
-import { Directive, ElementRef, afterNextRender, inject } from '@angular/core';
+import { DOCUMENT, Directive, ElementRef, afterNextRender, inject } from '@angular/core';
 import type { OnDestroy } from '@angular/core';
 
 /** What Tab can land on. Disabled and hidden controls are filtered out after the query. */
