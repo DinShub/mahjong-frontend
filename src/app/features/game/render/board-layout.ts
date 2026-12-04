@@ -201,3 +201,32 @@ export const ACTION_BOX: Box = { cx: 1388, cy: 668, width: 404, height: 220, rot
 
 /** What your hand waits on, in the room to the left of your hand: never over your own pond. */
 export const WAITS_BOX: Box = { cx: 222, cy: 842, width: 412, height: 96, rotate: 0 };
+
+// ---------------------------------------------------------------------------------------------
+// The portrait stage, 900 × 1600
+// ---------------------------------------------------------------------------------------------
+
+/** The tray takes the stage's width, and the rest stacks under it. */
+export const PORTRAIT_TRAY_LEFT = (900 - PORTRAIT_TRAY.size) / 2;
+export const PORTRAIT_TRAY_TOP = 108;
+/** What your hand waits on: under the tray, above your hand. */
+export const PORTRAIT_WAITS_BOX: Box = { cx: 450, cy: 1036, width: 860, height: 70, rotate: 0 };
+/** Your hand and melds. */
+export const PORTRAIT_SELF_BOX: Box = { cx: 450, cy: 1132, width: 880, height: 110, rotate: 0 };
+
+// ---------------------------------------------------------------------------------------------
+// The coach, on either stage
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * **[M4.3, M4.4]** The coach (a hint, a flag), in the room to the left of the tray: never over the
+ * tray, so every pond stays readable while Mochi talks, and clear of the waits strip below.
+ */
+export const COACH_BOX: Box = { cx: 214, cy: 418, width: 396, height: 700, rotate: 0 };
+
+/**
+ * The coach on the portrait stage: over the top of the tray, where the opponents sit, leaving your
+ * own pond (where a flagged discard is ringed) and your hand and buttons in view. Drawn larger, as
+ * the overlays are, because a phone draws this stage at under half size.
+ */
+export const PORTRAIT_COACH_BOX: Box = { cx: 450, cy: 350, width: 860, height: 560, rotate: 0 };

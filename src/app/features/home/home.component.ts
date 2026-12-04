@@ -121,19 +121,15 @@ const STATUS_WORDS: Readonly<Record<GameRecord['status'], string>> = {
             <a class="mj-button primary" routerLink="/play" data-testid="resume-game"
               >Resume game</a
             >
-            <a
-              class="mj-button"
-              routerLink="/play"
-              [queryParams]="{ new: 1 }"
-              data-testid="new-game"
-            >
-              Start a new one
-            </a>
+            <a class="mj-button" routerLink="/play/new" data-testid="new-game"> Start a new one </a>
           </div>
         } @else {
-          <p>East only, against three bots. Your game is saved as you play.</p>
+          <p>
+            You against three bots: choose the length, the bots and how the coach helps. Your game
+            is saved as you play.
+          </p>
           <div class="row">
-            <a class="mj-button primary" routerLink="/play" data-testid="play-game">Play</a>
+            <a class="mj-button primary" routerLink="/play/new" data-testid="play-game">Play</a>
           </div>
         }
       </section>
@@ -145,7 +141,12 @@ const STATUS_WORDS: Readonly<Record<GameRecord['status'], string>> = {
             <ul class="recent">
               @for (game of recent(); track game.id) {
                 <li data-testid="recent-game">
-                  <span>{{ date(game.createdAt) }}</span>
+                  <!-- M4.6: a finished game opens its review; the one in progress resumes. -->
+                  @if (game.status === 'in_progress') {
+                    <a routerLink="/play">{{ date(game.createdAt) }}</a>
+                  } @else {
+                    <a [routerLink]="['/review', game.id]">{{ date(game.createdAt) }}</a>
+                  }
                   <span class="muted">{{ statusOf(game) }} · {{ game.actions.length }} moves</span>
                 </li>
               }

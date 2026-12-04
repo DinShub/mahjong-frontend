@@ -9,8 +9,9 @@
  *   worker, and in Node for the corpus gate and the soak.
  * - It imports nothing but its own siblings.
  *
- * The server-only contracts (`auth`, `protocol`, `stats`, `schemas`) are not here. They sit in
- * `src/app/core/server-contracts/` until the code that still uses them is deleted (M0.15, M4.7).
+ * The server-only contracts (`auth`, `protocol`, `stats`, `schemas`) are gone: the last of them,
+ * `stats.ts` and its `ReplayLog`, went with the review rework (M4.7), which replays a stored game
+ * locally instead (`features/game/table/game-log.ts`).
  */
 
 export * from './tiles.js';

@@ -3,19 +3,19 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import type { TileStr } from '@contracts/tiles';
 import type { PlayerView, PlayerViewSeat } from '@contracts/views';
 
-import { PORTRAIT_TRAY, boxStyle } from './board-layout';
-import type { Box } from './board-layout';
+import {
+  PORTRAIT_SELF_BOX,
+  PORTRAIT_TRAY,
+  PORTRAIT_TRAY_LEFT,
+  PORTRAIT_TRAY_TOP,
+  PORTRAIT_WAITS_BOX,
+  boxStyle,
+} from './board-layout';
 import type { HandTile } from './hand.component';
 import { SeatZoneComponent } from './seat-zone.component';
 import { TrayComponent } from './tray.component';
 import { WaitsComponent } from './waits.component';
 import { doraKinds } from '../state/dora';
-
-/** The portrait stage is 900 × 1600; the tray takes its width, and the rest stacks under it. */
-export const PORTRAIT_TRAY_LEFT = (900 - PORTRAIT_TRAY.size) / 2;
-export const PORTRAIT_TRAY_TOP = 108;
-const PORTRAIT_WAITS_BOX: Box = { cx: 450, cy: 1036, width: 860, height: 70, rotate: 0 };
-const PORTRAIT_SELF_BOX: Box = { cx: 450, cy: 1132, width: 880, height: 110, rotate: 0 };
 
 /**
  * The portrait board, in dark Mochi (D.6).

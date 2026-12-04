@@ -741,6 +741,39 @@ describe('game end', () => {
     expect(state.gameOver).toBe(true);
   });
 
+  describe('one hand (M4.1)', () => {
+    const ONE_HAND = { ...STANDARD_RULES, length: 'one-hand' as const };
+
+    it('ends when the first hand is won, even by the dealer', () => {
+      // A dealer win keeps the deal in any other length; one hand is still one hand.
+      const state = stackedGameFrom({ hands: ['45m123p789p123s99s'], draws: '1z 3m' }, ONE_HAND);
+      applyAction(state, DEALER, { type: 'draw' });
+      applyAction(state, DEALER, { type: 'auto-discard' });
+      passAll(state);
+      applyAction(state, 1, { type: 'draw' });
+      applyAction(state, 1, { type: 'auto-discard' });
+      applyAction(state, DEALER, { type: 'ron' });
+      expect(state.gameOver).toBe(true);
+      expect(state.phase).toBe('game-end');
+    });
+
+    it('ends on an exhaustive draw with nobody near the return points', () => {
+      // Enchousen would play on into an extension round from here; one hand does not.
+      const state = stackedGameFrom({}, ONE_HAND);
+      runHand(state);
+      expect(state.outcome).toMatchObject({ kind: 'ryuukyoku', reason: 'exhaustive' });
+      expect(Math.max(...state.scores)).toBeLessThan(STANDARD_RULES.returnPoints);
+      expect(state.gameOver).toBe(true);
+    });
+
+    it('deals again after an abortive draw, which voids the hand', () => {
+      const state = stackedGameFrom({ draws: '1z 1z 1z 1z' }, ONE_HAND);
+      for (let i = 0; i < 4; i++) playTurn(state);
+      expect(state.outcome).toMatchObject({ kind: 'ryuukyoku', reason: 'suufon_renda' });
+      expect(state.gameOver).toBe(false);
+    });
+  });
+
   it('keeps playing when tobi is disabled', () => {
     const state = stackedGameFrom(
       { hands: [undefined, '45m123p789p123s99s'], draws: '3m' },

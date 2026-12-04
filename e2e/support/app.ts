@@ -1,5 +1,7 @@
+import { mkdirSync } from 'node:fs';
+
 import AxeBuilder from '@axe-core/playwright';
-import { expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 
 /**
@@ -195,6 +197,75 @@ export async function dismissResult(page: Page): Promise<void> {
 }
 
 /**
+ * A screenshot for the sprint's evidence folder, when `EVIDENCE_DIR` is set; nothing otherwise.
+ * JPEG at CSS pixels, one per project: evidence is for reading, not diffing (the S05 review).
+ */
+export async function evidence(page: Page, task: string, name: string): Promise<void> {
+  const root = process.env['EVIDENCE_DIR'];
+  if (root === undefined || root === '') return;
+  const dir = `${root}/${task}`;
+  mkdirSync(dir, { recursive: true });
+  await page.screenshot({
+    path: `${dir}/${name}-${test.info().project.name}.jpg`,
+    type: 'jpeg',
+    quality: 70,
+    scale: 'css',
+    fullPage: true,
+  });
+}
+
+export type CoachMode = 'silent' | 'hint-on-request' | 'flag-live';
+
+/**
+ * **[M4]** Deal a seeded game with a setup (`/play?seed=…&length=…&coach=…`, which the setup screen
+ * also builds): one hand by default, so a test reaches the standings — and the review — quickly.
+ */
+export async function startCoached(
+  page: Page,
+  seed: string,
+  coach: CoachMode,
+  length: 'one-hand' | 'tonpuusen' = 'one-hand',
+): Promise<void> {
+  await useSettings(page, { fastBots: true });
+  await page.goto(`/play?seed=${encodeURIComponent(seed)}&length=${length}&coach=${coach}`);
+  await expect(page).toHaveURL(/\/play$/);
+  await expect(board(page)).toBeVisible();
+}
+
+/** The final standings. */
+export function standings(page: Page): Locator {
+  return page.getByTestId('game-end-overlay');
+}
+
+/**
+ * **[M4]** Play the scripted player to the final standings, putting each hand's result away.
+ * `each` runs after every step, for a test that checks something all the way through.
+ */
+export async function playToEnd(
+  page: Page,
+  each: () => Promise<void> = () => Promise.resolve(),
+  maxSteps = 200,
+): Promise<void> {
+  for (let step = 0; step < maxSteps && !(await standings(page).isVisible()); step += 1) {
+    if (await resultOverlay(page).first().isVisible()) {
+      await dismissResult(page);
+    } else {
+      await answerPrompt(page, 2_000);
+    }
+    await each();
+  }
+  await expect(standings(page)).toBeVisible({ timeout: 30_000 });
+}
+
+/** **[M4]** From the standings to the game's review, and wait for it to be graded. */
+export async function openReview(page: Page): Promise<string> {
+  await standings(page).getByTestId('game-end-review').click();
+  await expect(page).toHaveURL(/\/review\/[^/]+$/);
+  await expect(page.getByTestId('review-summary')).toBeVisible({ timeout: 30_000 });
+  return page.url().split('/review/')[1] ?? '';
+}
+
+/**
  * Violations that are already ticketed, excused by rule **and** element.
  *
  * An entry excuses only the nodes its selector matches, so the same rule failing anywhere else
@@ -202,20 +273,8 @@ export async function dismissResult(page: Page): Promise<void> {
  * goes, and the check holds the fix in place.
  */
 const KNOWN_VIOLATIONS: { rule: string; target: RegExp; until: string }[] = [
-  {
-    // The portrait hand's tiles are 19 × 26 px at 390 px wide (audit card A11Y-05).
-    rule: 'target-size',
-    target: /^mj-tile/,
-    until: 'TASKS.md M4.10 — A11Y-05, 44 px hit areas on the portrait hand',
-  },
-  {
-    // At 360 px the stage renders at scale(0.4), so the auto-buttons inside it are ~10 px tall
-    // whatever their CSS says (24 px since S02). Moving the controls out of the scaled stage is
-    // the portrait-board work of A11Y-04 and A11Y-06.
-    rule: 'target-size',
-    target: /^button\[data-testid="auto-(win|pass|tsumogiri)"\]$/,
-    until: 'TASKS.md M4.9 / M6.6 — A11Y-04, A11Y-06, portrait controls off the scaled stage',
-  },
+  // Empty since M4: the portrait hand (A11Y-05, M4.10) and the portrait controls (A11Y-04, M4.9)
+  // were its last two entries.
 ];
 
 function excused(rule: string, target: string): boolean {

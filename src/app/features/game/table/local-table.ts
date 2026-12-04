@@ -62,6 +62,7 @@ import {
   seatWaits,
   seedHash,
   startHand,
+  toWireAction,
 } from '@engine/index';
 import type { EngineAction, GameState, Xoshiro256ss } from '@engine/index';
 
@@ -100,6 +101,25 @@ export interface LocalTableListener {
   ended?(result: { placements: ReturnType<typeof finalPlacements>; seed: string }): void;
   /** The drain loop caught an exception. The table stops: it does not guess its way onward. */
   failed?(error: unknown): void;
+  /**
+   * **[M4.2]** The human answered a prompt, and the answer is legal: called just before it is
+   * applied, with the learner's view at that moment and the options they were offered. This is the
+   * coach's input (`coach/decisions.ts`), and {@link replayGame} rebuilds exactly the same triple
+   * from the stored log, so review can recompute a verdict nobody saved.
+   *
+   * A listener may call {@link LocalTable.hold} from here: the answer is still applied, but nothing
+   * after it happens until {@link LocalTable.release} (*flag every mistake*, M4.4).
+   */
+  decision?(decision: HumanDecision): void;
+}
+
+/** One human decision: what they saw, what they were offered, what they chose, and where. */
+export interface HumanDecision {
+  /** The index the answer takes in the game's log. */
+  actionIndex: number;
+  view: PlayerView;
+  options: Action[];
+  chosen: Action;
 }
 
 export interface LocalTableOptions {
@@ -130,6 +150,7 @@ const MAX_ADVANCE_STEPS = 4_000;
 
 type Envelope =
   | { kind: 'start' }
+  | { kind: 'resume' }
   | {
       kind: 'action';
       seat: Seat;
@@ -158,6 +179,10 @@ export class LocalTable {
   /** Built from a stored log: the deal has already happened. */
   private resumed = false;
   private disposed = false;
+  /** **[M4.4]** Asked to wait after the human's last answer: nothing moves until released. */
+  private held = false;
+  /** `game-end` has gone out: a second `advance()` on a finished game must not report it again. */
+  private finished = false;
   private failure: unknown = null;
   private seq = 0;
   private promptCounter = 0;
@@ -173,9 +198,7 @@ export class LocalTable {
 
     const level = options.botLevel ?? 'normal';
     const profile = profileForLevel(level);
-    this.players = SEATS.map((seat) =>
-      seat === options.humanSeat ? humanPlayer(options.humanName) : botPlayerInfoFor(profile, seat),
-    );
+    this.players = tablePlayers(options.humanSeat, level, options.humanName);
 
     this.state = createGameState(this.seed, this.config);
     this.replay(options.actions ?? []);
@@ -298,8 +321,41 @@ export class LocalTable {
     }
   }
 
+  /**
+   * **[M4.4]** Wait after the human's answer. Called from {@link LocalTableListener.decision}: the
+   * answer is applied and logged, and then nothing — no bot answer, no draw, no next prompt — until
+   * {@link release}. A bot still thinking about a call window can finish thinking, but its answer
+   * waits in the queue. *Flag every mistake* uses it so a flag is on screen before the next bot acts
+   * (AC-G5), and a take-back has only the human's own answer to undo.
+   */
+  hold(): void {
+    this.held = true;
+  }
+
+  /** Carry on from a {@link hold}. Harmless when nothing is held. */
+  release(): void {
+    if (!this.held) return;
+    this.held = false;
+    this.enqueue({ kind: 'resume' });
+  }
+
+  /** Whether the table is waiting on {@link release}. */
+  get isHeld(): boolean {
+    return this.held;
+  }
+
+  /**
+   * **[M4.4]** Whether the hand is already over: the last answer ended it inside the engine (a
+   * haitei discard nobody can call, an abortive draw), so its result is on the table even while the
+   * table is held. A flag then has nothing left to protect, and a take-back would replay a position
+   * after its hidden tiles were shown.
+   */
+  get handOver(): boolean {
+    return this.state.phase === 'hand-end' || this.state.phase === 'game-end';
+  }
+
   private settled(): boolean {
-    if (this.disposed || this.failure !== null) return true;
+    if (this.disposed || this.failure !== null || this.held) return true;
     if (this.processing || this.queue.length > 0) return false;
     // A bot with an outstanding prompt is still deciding; its answer will wake the waiters.
     return [...this.prompts.keys()].every((seat) => seat === this.humanSeat);
@@ -366,7 +422,8 @@ export class LocalTable {
     if (this.processing) return;
     this.processing = true;
     try {
-      while (this.queue.length > 0 && !this.disposed && this.failure === null) {
+      // Held (M4.4): a bot's answer that arrives meanwhile waits in the queue, unapplied.
+      while (this.queue.length > 0 && !this.disposed && this.failure === null && !this.held) {
         const envelope = this.queue.shift()!;
         try {
           this.handle(envelope);
@@ -387,6 +444,9 @@ export class LocalTable {
     switch (envelope.kind) {
       case 'start':
         this.begin();
+        return;
+      case 'resume':
+        if (!this.held) this.advance();
         return;
       case 'action':
         this.handleAction(envelope);
@@ -429,9 +489,19 @@ export class LocalTable {
       return;
     }
 
+    if (seat === this.humanSeat) {
+      // Before the answer is applied: the view is the one the learner decided from.
+      this.listener.decision?.({
+        actionIndex: this.log.length,
+        view: this.viewFor(seat),
+        options: outstanding.options,
+        chosen: toWireAction(resolved),
+      });
+    }
     this.prompts.delete(seat);
     respond?.(null);
     this.apply(seat, resolved);
+    if (this.held) return;
     this.advance();
   }
 
@@ -472,6 +542,10 @@ export class LocalTable {
   }
 
   private finish(): void {
+    // A bot answer queued behind a hold can end the game; the `resume` after it must not end it
+    // again (S06 review, R1).
+    if (this.finished) return;
+    this.finished = true;
     const placements = finalPlacements(this.state);
     this.emit([{ t: 'game-end', placements, seed: this.seed }]);
     this.listener.ended?.({ placements, seed: this.seed });
@@ -622,4 +696,16 @@ export function seatFor(seed: string): Seat {
 
 function humanPlayer(name = 'You'): PlayerInfo {
   return { userId: null, displayName: name, avatarId: 'default', isBot: false, botLevel: null };
+}
+
+/** Who sits where: the human (if any) and three bots at one level. The replay builds the same. */
+export function tablePlayers(
+  humanSeat: Seat | null,
+  botLevel: BotLevel = 'normal',
+  humanName?: string,
+): PlayerInfo[] {
+  const profile = profileForLevel(botLevel);
+  return SEATS.map((seat) =>
+    seat === humanSeat ? humanPlayer(humanName) : botPlayerInfoFor(profile, seat),
+  );
 }

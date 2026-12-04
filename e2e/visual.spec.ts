@@ -1,7 +1,16 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-import { answerPrompts, awaitPrompt, playToResult, startGame } from './support/app';
+import {
+  answerPrompt,
+  answerPrompts,
+  awaitPrompt,
+  openReview,
+  playToEnd,
+  playToResult,
+  startCoached,
+  startGame,
+} from './support/app';
 
 /**
  * Screenshot diffs of fixed states, per platform (`SPEC.md` §4 E10, §9).
@@ -29,6 +38,10 @@ import { answerPrompts, awaitPrompt, playToResult, startGame } from './support/a
  * **[S05]** Drills: the setup screen, a problem on desktop and phone, and each type's feedback.
  * Home is the hub now (due cards, drills, skill snapshot), so its baseline was regenerated. The
  * placeholder baseline is the Games screen, as Drills is no longer one.
+ *
+ * **[S06]** Games and Review are built, so the placeholder baseline is Progress. New: the new-game
+ * screen, a coach flag on the board, and a review open on its first slip. The review's date is
+ * masked: it is the time the game was played.
  */
 test.describe.configure({ mode: 'default' });
 
@@ -109,10 +122,49 @@ test('board at 360 px', async ({ page }) => {
 
 test('placeholder', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  // [S05] Drills is built; Games is still to come (M4).
-  await page.goto('/games');
+  // [S06] Games is built (M4.6); Progress is still to come (M6).
+  await page.goto('/progress');
   await expect(page.getByTestId('placeholder')).toBeVisible();
   await snap(page, 'placeholder.png');
+});
+
+// ---------------------------------------------------------------------------------------------
+// [S06] Coached games and review. `e2e-24`: the scripted player's first decision is a mistake.
+// ---------------------------------------------------------------------------------------------
+
+test('game setup', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/play/new');
+  await expect(page.getByTestId('setup-start')).toBeVisible();
+  await snap(page, 'game-setup.png');
+});
+
+test('coach flag', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await startCoached(page, 'e2e-24', 'flag-live');
+  await awaitPrompt(page);
+  await answerPrompt(page);
+  await expect(page.getByTestId('coach-flag')).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(500);
+  await snap(page, 'coach-flag.png');
+});
+
+test('review', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await startCoached(page, 'e2e-24', 'silent');
+  await playToEnd(page);
+  await openReview(page);
+  await expect(page.locator('mj-hand mj-tile.better')).toHaveCount(1);
+  await page.waitForTimeout(500);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot('review.png', {
+    mask: [...MOVING_PARTS, '[data-testid="review-meta"]'].map((selector) =>
+      page.locator(selector),
+    ),
+    maxDiffPixelRatio: 0.01,
+    animations: 'disabled',
+  });
 });
 
 // ---------------------------------------------------------------------------------------------

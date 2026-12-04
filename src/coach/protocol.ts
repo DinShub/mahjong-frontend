@@ -22,6 +22,8 @@ import { gradeDrill } from './drill-grade.js';
 import type { DrillAnswer, DrillResult } from './drill-grade.js';
 import { analyzeEfficiency, gradeEfficiency } from './efficiency.js';
 import type { EfficiencyAnalysis } from './efficiency.js';
+import { gradeGameDecision, hintFor } from './game.js';
+import type { GameDecisionResult, Hint } from './game.js';
 import { generateProblems, problemById } from './generator.js';
 import type { GenerateOptions } from './generator.js';
 import { analyzeScoring, gradeScoring } from './scoring.js';
@@ -43,8 +45,11 @@ import type {
 } from './verdict.js';
 import { analyzeWaits, gradeWaits } from './waits.js';
 
-/** Bumped when a method's shape changes, so a stale worker is detectable. [S05] 2: drills. */
-export const COACH_API_VERSION = 2;
+/**
+ * Bumped when a method's shape changes, so a stale worker is detectable. [S05] 2: drills.
+ * [S06] 3: `gameDecision` and `hint`.
+ */
+export const COACH_API_VERSION = 3;
 
 export interface DiscardQuestion {
   view: PlayerView;
@@ -95,6 +100,10 @@ export interface CoachApi {
   problem(params: { id: string }): Problem;
   /** **[M3.5–M3.8]** Grade one drill answer. */
   grade(params: { question: DrillQuestion; answer: DrillAnswer }): DrillResult;
+  /** **[M4.2, M4.5]** A game decision's verdicts, explanation and the card a mistake makes. */
+  gameDecision(params: { decision: Decision }): GameDecisionResult;
+  /** **[M4.3]** The best move from the learner's view, and what it would be graded. */
+  hint(params: { view: PlayerView; options: Action[] }): Hint;
 }
 
 export type CoachMethod = keyof CoachApi;
@@ -179,6 +188,8 @@ export function createCoachHandlers(env: CoachEnvironment): CoachApi {
     generate: (params) => generateProblems(params),
     problem: ({ id }) => problemById(id),
     grade: ({ question, answer }) => gradeDrill(question, answer),
+    gameDecision: ({ decision }) => gradeGameDecision(decision),
+    hint: (question) => hintFor(question),
   };
 }
 

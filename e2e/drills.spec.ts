@@ -1,9 +1,7 @@
-import { mkdirSync } from 'node:fs';
-
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 
-import { consoleErrors, expectAccessible } from './support/app';
+import { consoleErrors, evidence, expectAccessible } from './support/app';
 
 /**
  * Drills (M3, `SPEC.md` §7.1–7.2): every drill type end to end, the acceptance criteria AC-D1 to
@@ -14,24 +12,6 @@ import { consoleErrors, expectAccessible } from './support/app';
  * checks is what the screen shows. `EVIDENCE_DIR` set saves a screenshot per step for the sprint's
  * evidence folder; unset, nothing is written.
  */
-
-const EVIDENCE = process.env['EVIDENCE_DIR'];
-
-async function evidence(page: Page, task: string, name: string): Promise<void> {
-  if (EVIDENCE === undefined || EVIDENCE === '') return;
-  const dir = `${EVIDENCE}/${task}`;
-  mkdirSync(dir, { recursive: true });
-  // JPEG at CSS pixels: evidence is for reading, not for diffing, and a sprint's worth of
-  // full-page PNGs at device pixels ran to 29 MB in the specs repo (S05 review). The visual
-  // baselines stay PNG.
-  await page.screenshot({
-    path: `${dir}/${name}-${test.info().project.name}.jpg`,
-    type: 'jpeg',
-    quality: 70,
-    scale: 'css',
-    fullPage: true,
-  });
-}
 
 /** A measured result, on the run's output and attached to the report. */
 function report(task: string, result: unknown): void {

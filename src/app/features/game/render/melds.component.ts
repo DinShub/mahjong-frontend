@@ -26,7 +26,7 @@ interface RenderedMeld {
   selector: 'mj-melds',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AnimateInDirective, TileComponent],
-  host: { class: 'mj-melds', '[attr.data-testid]': 'testId()' },
+  host: { class: 'mj-melds', '[attr.data-testid]': 'testId()', '[attr.data-size]': 'size()' },
   template: `
     @for (meld of rendered(); track meld.key) {
       <div
@@ -52,9 +52,22 @@ interface RenderedMeld {
   `,
   styles: `
     :host {
+      /* The tile's own size, upright (tile.component): a rotated column swaps them. */
+      --meld-w: 34px;
+      --meld-h: 46px;
       display: flex;
       gap: 10px;
       align-items: flex-end;
+    }
+
+    :host([data-size='pond']) {
+      --meld-w: 30px;
+      --meld-h: 41px;
+    }
+
+    :host([data-size='opponent']) {
+      --meld-w: 26px;
+      --meld-h: 36px;
     }
 
     .meld {
@@ -73,17 +86,20 @@ interface RenderedMeld {
     /* Rotating a 34 × 46 tile inside a 46 × 34 box: the box takes the swapped dimensions and the
        tile's own rotated transform does the turning. */
     .column.rotated {
-      width: 46px;
+      width: var(--meld-h);
       justify-content: flex-end;
     }
 
+    /* UX-05: the margins turn the upright box into the rotated footprint — wider by the difference,
+       shorter by it — so the turned tile sits on the meld's baseline. (The signs were the other way
+       round, which made the box taller and floated the tile 12 px above its neighbours.) */
     .column.rotated mj-tile {
-      margin: 6px -6px;
+      margin: calc((var(--meld-w) - var(--meld-h)) / 2) calc((var(--meld-h) - var(--meld-w)) / 2);
     }
 
-    /* The added tile of a shouminkan sits on the rotated one, overlapping by most of its height. */
+    /* The added tile of a shouminkan lies on the rotated one, overlapping it by 4 px. */
     .column.stacked mj-tile + mj-tile {
-      margin-block-end: -22px;
+      margin-block-end: calc((var(--meld-w) - var(--meld-h)) / 2 - 4px);
     }
   `,
 })

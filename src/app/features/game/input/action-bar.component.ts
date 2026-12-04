@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
 
 import type { ClientAction } from '@contracts/actions';
 import type { TileStr } from '@contracts/tiles';
@@ -210,7 +210,11 @@ export class ActionBarComponent {
   readonly choose = output<ClientAction>();
   readonly toggleRiichiMode = output<boolean>();
 
-  protected readonly expanded = signal<ActionKind | null>(null);
+  /**
+   * Which call's chooser is open. **[S06]** Owned by the screen (UX-02, UX-03): Escape closes it
+   * before it passes, and a new prompt closes it, neither of which the bar can see.
+   */
+  readonly expanded = model<ActionKind | null>(null);
   protected readonly variantLabel = variantLabel;
   protected readonly variantTiles = variantTiles;
 

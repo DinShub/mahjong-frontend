@@ -108,10 +108,12 @@ export interface PondSlot {
       box-shadow: inset 0 2px 0 var(--inset-shade);
     }
 
+    /* UX-07: the footprint the rotated tile had (41 × 30, at the bottom of its 41-tall row), and
+       no wider: a margin all round made the gap 11 px wider than the tile it replaces. */
     .gap.rotated {
       width: 41px;
       height: 30px;
-      margin: 5.5px;
+      margin: 11px 0 0;
     }
   `,
 })

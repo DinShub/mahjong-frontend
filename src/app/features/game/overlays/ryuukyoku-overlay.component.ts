@@ -4,6 +4,8 @@ import type { PlayerInfo, RyuukyokuEvent, RyuukyokuReason } from '@contracts/act
 
 import { TileComponent } from '@shared/tiles/tile.component';
 
+import { FocusTrapDirective } from '@shared/a11y/focus-trap.directive';
+
 const REASON_LABEL: Readonly<Record<RyuukyokuReason, string>> = {
   exhaustive: 'Exhaustive draw',
   kyuushu_kyuuhai: 'Nine terminals — hand abandoned',
@@ -26,6 +28,8 @@ const REASON_LABEL: Readonly<Record<RyuukyokuReason, string>> = {
 @Component({
   selector: 'mj-ryuukyoku-overlay',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // A11Y-07: the overlay is the dialog, so the trap goes on its host.
+  hostDirectives: [FocusTrapDirective],
   imports: [TileComponent],
   host: {
     class: 'mj-overlay',

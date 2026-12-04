@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { STANDARD_RULES } from '@contracts/actions';
 import type { GameEvent, PlayerInfo, Seat } from '@contracts/actions';
-import type { ReplayLog } from '@core/server-contracts/stats';
 
 import { SCHEDULER, createTestScheduler } from '@core/time/scheduler';
 
 import { ReplayStore } from './replay.store';
+import type { ReplaySource } from './replay.store';
 
 const GAME_ID = '65a1b2c3d4e5f60718293a4b';
 
@@ -85,21 +85,10 @@ const EVENTS: GameEvent[] = [
   discard(1, '2p'),
 ];
 
-function log(overrides: Partial<ReplayLog> = {}): ReplayLog {
+function log(overrides: Partial<ReplaySource> = {}): ReplaySource {
   return {
     gameId: GAME_ID,
-    config: STANDARD_RULES,
-    length: 'hanchan',
     players: PLAYERS,
-    userIds: [PLAYERS[0]!.userId, null, null, null],
-    seed: 'the-seed',
-    seedHash: 'a'.repeat(64),
-    placements: [0, 1, 2, 3].map((seat) => ({
-      seat: seat as Seat,
-      place: (seat + 1) as 1 | 2 | 3 | 4,
-      finalScore: 25_000,
-      netScore: 0,
-    })),
     hands: [
       {
         index: 0,
@@ -110,9 +99,6 @@ function log(overrides: Partial<ReplayLog> = {}): ReplayLog {
         result: 'tsumo',
         startEvent: 1,
         endEvent: 7,
-        scoreDeltas: [-300, 1000, -350, -350],
-        scoresAfter: [24_700, 26_000, 24_650, 24_650],
-        winners: [{ seat: 1, han: 1, fu: 30, points: 1000, yaku: ['menzen_tsumo'] }],
       },
       {
         index: 1,
@@ -123,14 +109,9 @@ function log(overrides: Partial<ReplayLog> = {}): ReplayLog {
         result: 'ryuukyoku',
         startEvent: 7,
         endEvent: 9,
-        scoreDeltas: [0, 0, 0, 0],
-        scoresAfter: [24_700, 26_000, 24_650, 24_650],
-        winners: [],
       },
     ],
     events: EVENTS,
-    startedAt: '2026-07-31T10:00:00.000Z',
-    endedAt: '2026-07-31T10:40:00.000Z',
     ...overrides,
   };
 }
@@ -307,6 +288,38 @@ describe('ReplayStore', () => {
       expect(store.handResult()).toMatchObject({ t: 'agari' });
       store.seek(8);
       expect(store.handResult()).toBeNull();
+    });
+  });
+
+  // UX-09: the overlays' Continue did nothing, behind an aria-modal that blocked everything else.
+  describe('Continue on a result (UX-09)', () => {
+    it('goes on to the next hand’s deal, as the live game does', async () => {
+      await load();
+      store.seek(5);
+      store.play();
+      store.continueFromResult();
+      expect(store.cursor()).toBe(7);
+      expect(store.playing()).toBe(false);
+      expect(store.handResult()).toBeNull();
+    });
+
+    it('after the last hand, puts the result away and leaves the board where it is', async () => {
+      store.open(log({ hands: [log().hands[0]!] }));
+      await Promise.resolve();
+      store.seek(5);
+      store.continueFromResult();
+      expect(store.cursor()).toBe(5);
+      expect(store.handResult()).toBeNull();
+
+      // Moving the cursor brings it back: it was put away, not deleted.
+      store.seek(4);
+      store.seek(5);
+      expect(store.handResult()).toMatchObject({ t: 'agari' });
+    });
+
+    it('does nothing with no log open', () => {
+      store.continueFromResult();
+      expect(store.cursor()).toBe(0);
     });
   });
 });

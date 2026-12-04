@@ -111,6 +111,33 @@ export interface HandTile {
       flex: none;
     }
 
+    /*
+      A11Y-05: the portrait stage is drawn at 0.4 on a 360 px phone, where a 44-wide tile is 18 css
+      px — under WCAG 2.5.8's 24. Your own tiles grow to 60 × 82 here (24 × 33 css px at 360, 26 ×
+      36 on a 393 px phone), nearly touching, which is all fourteen and the drawn tile's gap fit in
+      the 880-wide row. 44 px wide is not reachable: fourteen of them are 616 css px on a 360 px
+      screen. So the target is 44 px *tall* instead: a transparent strip above each tile takes the
+      tap, and the painted tile does not change.
+    */
+    :host-context(.portrait) .tiles {
+      gap: 1px;
+    }
+
+    :host-context(.portrait) mj-tile[data-size='hand'] {
+      --tile-w: 60px;
+      --tile-h: 82px;
+    }
+
+    :host-context(.portrait) mj-tile[data-size='hand'].interactive::before {
+      content: '';
+      position: absolute;
+      inset: -28px 0 0;
+    }
+
+    :host-context(.portrait) .slot.drawn {
+      margin-inline-start: 16px;
+    }
+
     /* Off the table, on a page (the drills): the hand wraps onto a second row on a narrow screen
        rather than overflowing it. The drawn tile keeps its gap on whichever row it lands. */
     :host(.wrap) .tiles {

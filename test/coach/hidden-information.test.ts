@@ -32,6 +32,8 @@ import type { GameState } from '@engine/index.js';
 
 import {
   analyzeDecision,
+  gradeGameDecision,
+  hintFor,
   analyzeDefense,
   analyzeEfficiency,
   analyzeWaits,
@@ -108,6 +110,9 @@ function everyVerdict(view: PlayerView, options: readonly Action[], chosen: Acti
   const choosing = held === resting + 1 && new Set(legal).size > 1;
   return {
     decision: analyzeDecision({ view, options, chosen }),
+    // [M4.2–M4.5] What a game stores and shows: the graded decision with its card, and the hint.
+    game: gradeGameDecision({ view, options, chosen }),
+    hint: hintFor({ view, options }),
     efficiency: choosing ? analyzeEfficiency(view, legal) : null,
     defense: choosing && defenseThreats(view).length > 0 ? analyzeDefense(view, legal) : null,
     waits: held === resting ? analyzeWaits(view) : null,

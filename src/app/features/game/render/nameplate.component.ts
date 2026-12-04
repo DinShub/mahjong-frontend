@@ -37,8 +37,9 @@ const ORDINAL = ['', '1st', '2nd', '3rd', '4th'];
   },
   template: `
     <span class="avatar" aria-hidden="true">
-      @if (progress(); as fraction) {
-        <svg class="ring" viewBox="0 0 44 44">
+      <!-- UX-08: a ring at 0 (time up) is still a ring; \`@if (progress(); as …)\` dropped it. -->
+      @if (progress() !== null) {
+        <svg class="ring" viewBox="0 0 44 44" data-testid="turn-ring">
           <circle class="track" cx="22" cy="22" r="19" />
           <circle
             class="bar"
@@ -46,8 +47,8 @@ const ORDINAL = ['', '1st', '2nd', '3rd', '4th'];
             cy="22"
             r="19"
             [attr.stroke-dasharray]="circumference"
-            [attr.stroke-dashoffset]="circumference * (1 - fraction)"
-            [class.urgent]="fraction < 0.25"
+            [attr.stroke-dashoffset]="circumference * (1 - (progress() ?? 0))"
+            [class.urgent]="(progress() ?? 0) < 0.25"
           />
         </svg>
       }

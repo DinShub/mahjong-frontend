@@ -54,7 +54,7 @@ const position = {
 test.describe('coach worker', () => {
   test('a decision goes to the worker and its verdict comes back', async ({ page }) => {
     await page.goto('/');
-    expect(await coach(page, 'ping', {})).toEqual({ version: 2 });
+    expect(await coach(page, 'ping', {})).toEqual({ version: 3 });
 
     const view = await coach(page, 'view', { position });
     const tiles = ['3m', '4m', '4p', '6p', '8s', '9s', '1z', '2z', '5z'];
@@ -96,7 +96,7 @@ test.describe('coach worker', () => {
       }
     }, view);
     expect(error).toMatch(/Efficiency needs a hand about to discard/);
-    expect(await coach(page, 'ping', {})).toEqual({ version: 2 });
+    expect(await coach(page, 'ping', {})).toEqual({ version: 3 });
   });
 
   /**

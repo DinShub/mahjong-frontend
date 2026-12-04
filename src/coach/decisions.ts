@@ -92,6 +92,11 @@ const GRADE_WEIGHT: Readonly<Record<Verdict['grade'], number>> = {
   note: 0,
 };
 
+/** How much a grade counts against the learner; higher is worse (M4.3 ranks a hint's moves by it). */
+export function gradeWeight(grade: Verdict['grade']): number {
+  return GRADE_WEIGHT[grade];
+}
+
 /** Worst grade first; equal grades keep their order. */
 export function byGrade(verdicts: readonly Verdict[]): Verdict[] {
   return [...verdicts].sort((a, b) => GRADE_WEIGHT[b.grade] - GRADE_WEIGHT[a.grade]);

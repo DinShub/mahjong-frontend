@@ -8,7 +8,7 @@ import { applyAction, createGameState, legalActions, prng, startHand } from '@en
 import type { GameState } from '@engine/index';
 
 import { LocalTable } from './local-table';
-import type { LocalTableOptions, LoggedAction } from './local-table';
+import type { HumanDecision, LocalTableOptions, LoggedAction } from './local-table';
 
 /**
  * `LocalTable` (M0.11).
@@ -317,6 +317,93 @@ describe('LocalTable', () => {
       }
       expect(checked, 'no call window where the human and a bot were both asked').toBe(true);
       played.table.dispose();
+    });
+  });
+
+  describe('human decisions (M4.2) and holding (M4.4)', () => {
+    it('reports every human answer, before it is applied, with the view and options it came from', async () => {
+      const decisions: HumanDecision[] = [];
+      const played = build({
+        seed: 'local-decisions',
+        listener: {
+          decision: (decision) => {
+            // Not applied yet: the log is exactly as long as the index the answer will take.
+            expect(played.actions.length).toBe(decision.actionIndex);
+            decisions.push(decision);
+          },
+        },
+      });
+      await playOut(played);
+
+      const answers = played.actions
+        .map((entry, index) => ({ entry, index }))
+        .filter(({ entry }) => entry.seat === HUMAN && entry.action.type !== 'draw');
+      expect(decisions.map((d) => d.actionIndex)).toEqual(answers.map(({ index }) => index));
+      for (const decision of decisions) {
+        expect(decision.view.mySeat).toBe(HUMAN);
+        expect(decision.view.pendingPrompt?.options).toEqual(decision.options);
+        // What was chosen is one of the things that was offered.
+        expect(decision.options).toContainEqual(decision.chosen);
+      }
+    });
+
+    it('applies the held answer and then waits: nothing moves until release', async () => {
+      // The listener is built before the table it holds: it reaches it through this.
+      const holder: { table?: LocalTable } = {};
+      const played = build({
+        seed: 'local-hold',
+        listener: { decision: () => holder.table?.hold() },
+      });
+      const table = played.table;
+      holder.table = table;
+      table.start();
+      await table.whenSettled();
+      const prompt = table.promptFor(HUMAN);
+      if (prompt === null) throw new Error('the dealer was not asked to discard');
+
+      const before = played.actions.length;
+      expect(await table.submit(prompt.promptId, passOrDiscard(prompt))).toBeNull();
+      await table.whenSettled();
+      await flush();
+      expect(table.isHeld).toBe(true);
+      // The human's own answer is in the log, and nothing after it.
+      expect(played.actions.length).toBe(before + 1);
+      expect(played.actions.at(-1)?.seat).toBe(HUMAN);
+
+      table.release();
+      await table.whenSettled();
+      expect(table.isHeld).toBe(false);
+      expect(played.actions.length).toBeGreaterThan(before + 1);
+      table.dispose();
+    });
+
+    it('plays the same game held and released at every decision as it does unheld', async () => {
+      const unheld = await playOut(build({ seed: 'local-hold-same' }));
+
+      const holder: { table?: LocalTable } = {};
+      const held = build({
+        seed: 'local-hold-same',
+        listener: { decision: () => holder.table?.hold() },
+      });
+      const table = held.table;
+      holder.table = table;
+      table.start();
+      let holds = 0;
+      for (let step = 0; step < 10_000 && !table.gameOver; step++) {
+        await table.whenSettled();
+        if (table.failed !== null) throw table.failed;
+        if (table.isHeld) {
+          holds++;
+          table.release();
+          continue;
+        }
+        if (table.gameOver) break;
+        const prompt = table.promptFor(HUMAN)!;
+        await table.submit(prompt.promptId, scriptedChoice(prompt, table.currentSeq));
+      }
+      expect(table.gameOver).toBe(true);
+      expect(holds).toBeGreaterThan(10);
+      expect(held.actions).toEqual(unheld.actions);
     });
   });
 });

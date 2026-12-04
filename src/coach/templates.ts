@@ -161,7 +161,7 @@ function scoring(v: ScoringVerdict): string {
   return `${yaku}: ${value}.${fu} As a ${who} it pays ${payment}, before honba and riichi sticks. ${verdict}`;
 }
 
-function defense(v: DefenseVerdict): string {
+function defense(v: DefenseVerdict, phrasing: Phrasing): string {
   const rows = v.table.rows;
   const mine =
     rows.find((r) => r.tile === v.chosen) ??
@@ -169,7 +169,7 @@ function defense(v: DefenseVerdict): string {
   const safest = rows[0]!.tier;
   const safeTiles = rows.filter((r) => r.tier === safest);
   const why = (reasons: readonly string[]): string => reasons.join('; ');
-  const lead = `You cut ${v.chosen}: ${TIER_NAMES[mine.tier]} (${why(mine.reasons)}).`;
+  const lead = `${cut(phrasing)} ${v.chosen}: ${TIER_NAMES[mine.tier]} (${why(mine.reasons)}).`;
   if (v.grade === 'best') {
     return `${lead} Nothing in the hand was in a safer tier. ${HEURISTIC}`;
   }
@@ -209,21 +209,33 @@ function riichiNote(v: RiichiNoteVerdict): string {
   return `You stayed dama, tenpai on ${damaWaits(v)} with ${list(v.table.yaku)}. Riichi would add a han and a chance at ura dora, at the cost of locking the hand and telling the table. That is a judgement call, so this is a note, not a mistake.`;
 }
 
-function dominated(v: DominatedDiscardVerdict): string {
+function dominated(v: DominatedDiscardVerdict, phrasing: Phrasing): string {
   const rows = v.table;
   const mine =
     rows.find((r) => r.tile === v.chosen) ??
     rows.find((r) => tileStrToKind(r.tile) === tileStrToKind(v.chosen))!;
-  const lead = `With a riichi on the table and your hand at ${shantenName(Math.min(...rows.map((r) => r.shanten)))}, this is a push/fold call: the coach compares speed and safety together. You cut ${v.chosen}: ${String(mine.ukeire)} tiles accepted, ${TIER_NAMES[mine.tier]}.`;
+  const lead = `With a riichi on the table and your hand at ${shantenName(Math.min(...rows.map((r) => r.shanten)))}, this is a push/fold call: the coach compares speed and safety together. ${cut(phrasing)} ${v.chosen}: ${String(mine.ukeire)} tiles accepted, ${TIER_NAMES[mine.tier]}.`;
   if (v.grade === 'good') {
-    return `${lead} No other tile was both at least as efficient and safer, so the choice is yours to make. ${HEURISTIC}`;
+    return phrasing === 'hint'
+      ? `${lead} No other tile is both at least as efficient and safer. ${HEURISTIC}`
+      : `${lead} No other tile was both at least as efficient and safer, so the choice is yours to make. ${HEURISTIC}`;
   }
   const better = rows.filter((r) => v.better?.includes(r.tile));
   return `${lead} ${list(better.map((r) => `${r.tile} (${String(r.ukeire)} tiles, ${TIER_NAMES[r.tier]})`))} ${better.length === 1 ? 'was' : 'were'} at least as efficient and strictly safer, so cutting ${v.chosen} gave up safety for nothing. The dominance itself is exact; the tiers are a heuristic.`;
 }
 
+/**
+ * Who the move is: the learner's, made (`chosen`, a flag and review), or the coach's, proposed (`hint`,
+ * M4.3) — "You cut 5m" would claim a cut nobody has made yet.
+ */
+export type Phrasing = 'chosen' | 'hint';
+
+function cut(phrasing: Phrasing): string {
+  return phrasing === 'hint' ? 'Cutting' : 'You cut';
+}
+
 /** The template explanation of any verdict. */
-export function explain(verdict: Verdict): string {
+export function explain(verdict: Verdict, phrasing: Phrasing = 'chosen'): string {
   switch (verdict.kind) {
     case 'efficiency':
       return efficiency(verdict);
@@ -232,7 +244,7 @@ export function explain(verdict: Verdict): string {
     case 'scoring':
       return scoring(verdict);
     case 'defense':
-      return defense(verdict);
+      return defense(verdict, phrasing);
     case 'missed-win':
       return missedWin(verdict);
     case 'yakuless-call':
@@ -242,7 +254,7 @@ export function explain(verdict: Verdict): string {
     case 'riichi-note':
       return riichiNote(verdict);
     case 'dominated-discard':
-      return dominated(verdict);
+      return dominated(verdict, phrasing);
     default:
       // A verdict stored by another version of the coach: say so rather than return nothing.
       throw new RangeError(

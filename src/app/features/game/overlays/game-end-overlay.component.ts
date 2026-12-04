@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 
 import type { Placement, PlayerInfo, RuleConfig } from '@contracts/actions';
 
+import { FocusTrapDirective } from '@shared/a11y/focus-trap.directive';
+
 interface PlacementRow {
   place: number;
   name: string;
@@ -27,6 +29,8 @@ const ORDINAL = ['', '1st', '2nd', '3rd', '4th'];
 @Component({
   selector: 'mj-game-end-overlay',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // A11Y-07: the overlay is the dialog, so the trap goes on its host.
+  hostDirectives: [FocusTrapDirective],
   host: {
     class: 'mj-overlay',
     role: 'dialog',
@@ -74,6 +78,16 @@ const ORDINAL = ['', '1st', '2nd', '3rd', '4th'];
       }
 
       <div class="actions">
+        @if (reviewable()) {
+          <button
+            type="button"
+            class="primary"
+            data-testid="game-end-review"
+            (click)="review.emit()"
+          >
+            Review this game
+          </button>
+        }
         <button type="button" class="ghost" data-testid="game-end-home" (click)="leave.emit()">
           Back to home
         </button>
@@ -191,6 +205,25 @@ const ORDINAL = ['', '1st', '2nd', '3rd', '4th'];
       transform: translateY(2px) scale(0.97);
       box-shadow: 0 1px 0 var(--go-edge);
     }
+
+    /* Review is the next thing to do after a coached game, so it leads; home steps back. */
+    .primary {
+      min-height: 46px;
+      padding: 0 24px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--go);
+      color: var(--go-ink);
+      font: 800 15px/1 var(--font);
+      box-shadow: 0 4px 0 var(--go-edge);
+      cursor: pointer;
+    }
+
+    .actions:has(.primary) .ghost {
+      background: var(--lilac);
+      color: var(--plum);
+      box-shadow: 0 4px 0 var(--btn-edge);
+    }
   `,
 })
 export class GameEndOverlayComponent {
@@ -199,7 +232,11 @@ export class GameEndOverlayComponent {
   readonly config = input<RuleConfig | null>(null);
   readonly seed = input<string | null>(null);
 
+  /** **[M4.7]** Offer the game's review (a stored game; not a replay of one). */
+  readonly reviewable = input(false);
+
   readonly leave = output<void>();
+  readonly review = output<void>();
 
   protected readonly rows = computed<PlacementRow[]>(() => {
     const config = this.config();

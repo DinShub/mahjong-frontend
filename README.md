@@ -66,17 +66,22 @@ src/app/
 │   ├── sound/       one AudioContext, synthesised effects, two channels
 │   ├── layout/      viewport → stage scale, portrait breakpoint
 │   ├── time/        the one clock; a test drives it by hand
-│   └── server-contracts/  `stats.ts` only — ReplayLog, until the review rework (M4.7)
 ├── features/
 │   ├── home/        the practice hub
 │   ├── game/
-│   │   ├── table/   LocalTable: the game, in the tab — queue, windows, seats
-│   │   ├── play.service.ts  start, save after every action, resume
+│   │   ├── table/   LocalTable: the game, in the tab — queue, windows, seats; game-log.ts
+│   │   │            replays a stored game for review
+│   │   ├── play.service.ts  start, save after every action, resume; hold, flag, take back
+│   │   ├── game-coach.service.ts  every human decision graded and stored, its card, the hint
+│   │   ├── setup/   the new-game screen: length, bots, coach mode, Fast bots
+│   │   ├── coach/   the coach on the stage: the flag and the hint
 │   │   ├── state/   the event fold, the pacing queue, seat↔position
 │   │   ├── render/  stage, board, seat zones, hands, ponds, melds, centre
 │   │   ├── input/   action bar, auto-buttons
 │   │   └── overlays/ agari, ryuukyoku, game end, leave, live region
-│   ├── replay/      the replay viewer, unrouted until it becomes review (M4.7)
+│   ├── replay/      the replay viewer: the board half of review
+│   ├── review/      a finished game, every decision graded: summary, timeline, verdict card
+│   ├── games/       every game kept here: review, resume, delete
 │   ├── settings/    every preference, in one place
 │   ├── placeholder/ the screens still to be built say so
 │   └── not-found/   an unknown URL says so instead of redirecting
@@ -84,6 +89,8 @@ src/app/
     ├── tiles/       the tile component and the two face sets
     ├── motion/      the Web Animations API layer
     ├── nav/         the back link
+    ├── a11y/        the one focus trap every overlay uses
+    ├── coach/       Mochi: the face and the bubble every verdict is shown in
     ├── theme/       contrast maths, used by the audit test
     └── yaku/        yaku names in romaji, kanji and English
 ```

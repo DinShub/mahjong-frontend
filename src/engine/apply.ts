@@ -921,6 +921,10 @@ function gameShouldEnd(
   // Tobi ends the game the moment anyone goes below zero, wherever the hand fell.
   if (state.config.tobi && state.scores.some((score) => score < 0)) return true;
 
+  // [M4.1] One hand: the game is its first hand that settles. An abortive draw voids the hand, so
+  // it is dealt again; anything else ends the game — no dealer repeat, no extension round.
+  if (state.config.length === 'one-hand') return !outcome.abortive;
+
   const last = lastKyokuOfLength(state);
   const past =
     state.round > last.round || (state.round === last.round && state.kyoku >= last.kyoku);

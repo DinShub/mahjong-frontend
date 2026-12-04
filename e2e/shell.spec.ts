@@ -7,9 +7,8 @@ import { consoleErrors, expectAccessible, useSettings } from './support/app';
  * upgrade, and the accessibility check on each screen.
  */
 
+// [S06] Review and Games are built (M4.6, M4.7): `review.spec.ts`, `coached.spec.ts`.
 const PLACEHOLDERS = [
-  { path: '/review/some-game', heading: 'Review' },
-  { path: '/games', heading: 'Games' },
   { path: '/progress', heading: 'Progress' },
   { path: '/privacy', heading: 'Privacy' },
 ];
@@ -39,8 +38,11 @@ test.describe('home', () => {
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     }
 
+    // [S06] Play goes through the new-game screen (M4.1), and Deal starts the game.
     await page.goto('/');
     await page.getByTestId('play-game').click();
+    await expect(page).toHaveURL(/\/play\/new$/);
+    await page.getByTestId('setup-start').click();
     await expect(page).toHaveURL(/\/play$/);
     await expect(page.getByTestId('game')).toBeVisible();
 
@@ -60,6 +62,24 @@ test.describe('routes', () => {
       await expect(page).toHaveURL(/\/$/);
     });
   }
+
+  test('/games with no games says so, with a way to play one', async ({ page }) => {
+    await page.goto('/games');
+    await expect(page.getByRole('heading', { level: 1, name: 'Games' })).toBeVisible();
+    await expect(page.getByTestId('games-empty')).toBeVisible();
+    await expectAccessible(page);
+    await page.getByTestId('games-empty').getByRole('link', { name: 'Play' }).click();
+    await expect(page).toHaveURL(/\/play\/new$/);
+  });
+
+  test('/review of a game that is not here says so, rather than an empty screen', async ({
+    page,
+  }) => {
+    await page.goto('/review/some-game');
+    await expect(page.getByRole('heading', { level: 1, name: 'Review' })).toBeVisible();
+    await expect(page.getByTestId('review-missing')).toBeVisible();
+    await expectAccessible(page);
+  });
 
   test('a mistyped URL shows not found with a link home, not a silent redirect (AC-N1)', async ({
     page,

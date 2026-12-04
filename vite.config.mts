@@ -107,8 +107,6 @@ export default defineConfig({
         'src/**/*.spec.ts',
         'src/**/index.ts',
         'src/**/testkit.ts',
-        // Frozen server-only contracts, kept until their importers are deleted (M0.15, M4.7).
-        'src/app/core/server-contracts/**',
         // Test-only: the loader for the wire fixtures in test-fixtures/.
         'src/app/features/game/state/fixtures.ts',
       ],

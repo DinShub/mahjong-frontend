@@ -80,11 +80,6 @@ export default tseslint.config(
     },
   },
   {
-    // Frozen server-only contracts, synced from the backend at `v1-multiplayer-final` and never
-    // edited here. Deleted with their last importer (M0.15, M4.7) — see the folder's README.
-    ignores: ['src/app/core/server-contracts/**'],
-  },
-  {
     // The pure code and its tooling were written in the backend under its lint rules, and are
     // ported without behaviour changes (`SPEC.md` §4 E1). Two of this repo's stylistic rules
     // disagree with lines in them; the backend's convention wins here so the port stays verbatim.

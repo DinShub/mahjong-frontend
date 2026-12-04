@@ -72,6 +72,20 @@ describe('PondComponent', () => {
     expect(layout()).toEqual([['1m', '—', '3m', '4m', '5m', '6m'], ['7m']]);
   });
 
+  it('leaves a called riichi tile the footprint the turned tile had, and no more (UX-07)', () => {
+    render([discard('1m'), discard('5p', { riichiDeclaration: true, calledBy: 2 }), discard('9s')]);
+    const gap = fixture.nativeElement.querySelector('.gap') as HTMLElement;
+    expect(gap.classList.contains('rotated')).toBe(true);
+    // The turned tile is 41 × 30 at the foot of its 41-tall row. A margin all round used to make
+    // the gap 11 px wider than the tile it stands for, shifting the rest of the row.
+    const style = getComputedStyle(gap);
+    expect(style.width).toBe('41px');
+    expect(style.height).toBe('30px');
+    expect(style.marginLeft).toBe('0px');
+    expect(style.marginRight).toBe('0px');
+    expect(style.marginTop).toBe('11px');
+  });
+
   it('rotates a riichi declaration in place', () => {
     render([discard('1m'), discard('5p', { riichiDeclaration: true }), discard('9s')]);
     expect(layout()).toEqual([['1m', '[5p]', '9s']]);

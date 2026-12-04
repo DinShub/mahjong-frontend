@@ -19,7 +19,7 @@ import type { DrillAnswer } from '@coach/drill-grade.js';
 import type { Position } from '@coach/position.js';
 import type { SrsCard } from '@coach/srs.js';
 import type { Verdict } from '@coach/verdict.js';
-import type { BotLevel, GameLength, Placement, Seat } from '@contracts/actions';
+import type { Action, BotLevel, GameLength, Placement, Seat } from '@contracts/actions';
 
 import type { EngineAction } from '@engine/index';
 
@@ -80,14 +80,37 @@ export interface GameRecord {
   result?: { placements: Placement[] };
 }
 
-/** One human decision in a game, with its verdict (M4.2). The position is rebuilt by replay. */
+/**
+ * One human decision in a game, with its verdicts (M4.2). The position is rebuilt by replay.
+ *
+ * **[S06]** Typed. v1 declared `kind`, `choice` and `verdict` loosely and nothing wrote one, so the
+ * typed shape is additive and needs no migration. `verdicts` is what `analyzeDecision` returned,
+ * worst first, and **an empty list is a decision the coach does not grade** (a pass with no win on
+ * offer, a kan, a forced discard: `SPEC.md` §4.4) — recorded as such, so "every decision has a
+ * verdict" (AC-G3) means every decision has a record that says what the coach made of it.
+ */
 export interface DecisionRecord {
+  /** `${gameId}:${actionIndex}`: one per decision, so a re-grade overwrites rather than adds. */
   id: string;
   gameId: string;
+  /** Where the answer sits in the game's action list. */
   actionIndex: number;
-  kind: string;
-  choice: unknown;
-  verdict: unknown;
+  /** The kind of answer: `discard`, `pon`, `pass`, … */
+  kind: Action['type'];
+  choice: Action;
+  /** Worst grade first; empty when the coach does not grade this kind of decision. */
+  verdicts: Verdict[];
+  /** The decision's grade: the first verdict, or `null` when there is none. */
+  verdict: Verdict | null;
+  /** **[M4.3]** Asked for a hint before deciding, and what it said (`null`: no opinion). */
+  hint?: Action | null;
+  /** **[M4.5]** The card the mistake made or sent back to box 1. */
+  cardId?: string;
+  at: number;
+}
+
+export function decisionId(gameId: string, actionIndex: number): string {
+  return `${gameId}:${String(actionIndex)}`;
 }
 
 /**

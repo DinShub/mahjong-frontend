@@ -10,7 +10,10 @@ import type {
   YakuNaming,
 } from '@core/settings/settings.service';
 import type { Locale } from '@core/i18n/locale';
+import type { CoachMode } from '@core/storage/schema';
 import { SoundService } from '@core/sound/sound.service';
+
+import { COACH_MODES } from '@features/game/setup/setup-options';
 
 import { BackLinkComponent } from '@shared/nav/back-link.component';
 import { TileComponent } from '@shared/tiles/tile.component';
@@ -215,6 +218,33 @@ import { TileComponent } from '@shared/tiles/tile.component';
         <p class="hint">
           Bots answer at once instead of pausing to think. They play exactly the same moves.
         </p>
+      </section>
+
+      <section class="panel">
+        <h2 i18n="@@settings.coach">Coach</h2>
+
+        <div class="field">
+          <span class="label" id="mj-coach-mode" i18n="@@settings.coachMode">During a game</span>
+          <div class="group" role="radiogroup" aria-labelledby="mj-coach-mode">
+            @for (option of coachModes; track option.value) {
+              <button
+                type="button"
+                class="chip"
+                role="radio"
+                [class.on]="settings.coachMode() === option.value"
+                [attr.aria-checked]="settings.coachMode() === option.value"
+                [attr.data-testid]="'coach-mode-' + option.value"
+                (click)="settings.set('coachMode', option.value)"
+              >
+                {{ option.label }}
+              </button>
+            }
+          </div>
+          <p class="hint" i18n="@@settings.coachHint">
+            The new-game screen starts on this; you can choose differently for any one game. Every
+            move is graded for its review, whichever you pick.
+          </p>
+        </div>
       </section>
 
       <section class="panel">
@@ -498,6 +528,11 @@ export class SettingsComponent {
     { value: 'normal', label: 'Normal' },
     { value: 'hard', label: 'Hard' },
   ];
+
+  /** M4.1: the default the new-game screen starts on (`SPEC.md` §7.3). */
+  protected readonly coachModes: { value: CoachMode; label: string }[] = COACH_MODES.map(
+    ({ value, label }) => ({ value, label }),
+  );
 
   protected readonly tileNamings: { value: TileNaming; label: string }[] = [
     { value: 'western', label: $localize`:@@settings.tilesWestern:Western` },

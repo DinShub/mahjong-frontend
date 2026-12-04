@@ -265,6 +265,17 @@ function labelOf(marked: boolean, yours: boolean, mark: string, plain: string): 
       display: none;
     }
 
+    /* On the game stage, in a box shorter than the bubble (the flag on a phone): the answers stay
+       at the foot of the box while the rest scrolls above them (S06 review, S4). */
+    :host-context(.mj-coach-dock) .actions:not(:empty) {
+      position: sticky;
+      /* To the box's very edge, over its padding, which the box declares. */
+      bottom: calc(-1 * var(--mj-sticky-inset, 0px));
+      z-index: 1;
+      padding-block: 8px;
+      background: var(--card);
+    }
+
     .chips-card {
       padding: 16px 18px;
       border-radius: 26px;
@@ -355,13 +366,20 @@ export class CoachBubbleComponent {
   readonly explanation = input<string | null>(null);
   /** Whether to draw the cut chips under the bubble, for the kinds that have a table of cuts. */
   readonly showCuts = input(true);
+  /**
+   * **[M4.3]** A hint: the verdict is the one the coach's own pick would get, not a move the learner
+   * made, so nothing is marked `yours` and there is no "your cut against the better one" row.
+   */
+  readonly hint = input(false);
+  /** Mochi's sentence, when the caller has a better one than the verdict's (a hint's "I'd cut…"). */
+  readonly say = input<string | null>(null);
 
   protected readonly sayId = `mj-coach-say-${String(++nextId)}`;
   protected readonly cutsId = `mj-coach-cuts-${String(nextId)}`;
 
   protected readonly gradeWord = computed(() => GRADE_WORDS[this.verdict().grade]);
   protected readonly tone = computed(() => gradeTone(this.verdict().grade));
-  protected readonly line = computed(() => voiceLine(this.verdict()));
+  protected readonly line = computed(() => this.say() ?? voiceLine(this.verdict()));
   protected readonly detail = computed(() => voiceDetail(this.verdict()));
   protected readonly template = computed(() => this.explanation() ?? explain(this.verdict()));
 
@@ -373,7 +391,7 @@ export class CoachBubbleComponent {
    */
   protected readonly trade = computed<Trade | null>(() => {
     const v = this.verdict();
-    if (v.kind !== 'efficiency' || v.grade === 'best') return null;
+    if (this.hint() || v.kind !== 'efficiency' || v.grade === 'best') return null;
     const kind = tileStrToKind(v.chosen);
     const mine = v.table.find((row) => tileStrToKind(row.tile) === kind);
     const best = v.table[0];
@@ -386,6 +404,7 @@ export class CoachBubbleComponent {
   protected readonly cuts = computed<Cut[]>(() => {
     if (!this.showCuts()) return [];
     const v = this.verdict();
+    const hint = this.hint();
     switch (v.kind) {
       case 'efficiency': {
         const top = v.table[0];
@@ -394,7 +413,7 @@ export class CoachBubbleComponent {
         const chosen = tileStrToKind(v.chosen);
         return v.table.map((row) => {
           const best = row.shanten === top.shanten && row.ukeire === top.ukeire;
-          const yours = tileStrToKind(row.tile) === chosen;
+          const yours = !hint && tileStrToKind(row.tile) === chosen;
           return {
             tile: row.tile,
             value: String(row.ukeire),
@@ -410,7 +429,7 @@ export class CoachBubbleComponent {
         const safest = v.table.rows[0]?.tier;
         return v.table.rows.map((row) => {
           const best = row.tier === safest;
-          const yours = row.tile === v.chosen;
+          const yours = !hint && row.tile === v.chosen;
           return {
             tile: row.tile,
             value: `T${String(row.tier)}`,
@@ -429,9 +448,9 @@ export class CoachBubbleComponent {
         const exact = v.table.some((row) => row.tile === v.chosen);
         return v.table.map((row) => {
           const safer = better.has(row.tile);
-          const yours = exact
-            ? row.tile === v.chosen
-            : tileStrToKind(row.tile) === tileStrToKind(v.chosen);
+          const yours =
+            !hint &&
+            (exact ? row.tile === v.chosen : tileStrToKind(row.tile) === tileStrToKind(v.chosen));
           return {
             tile: row.tile,
             value: String(row.ukeire),

@@ -45,7 +45,7 @@ const FIXTURE_DIR = join(process.cwd(), 'test-fixtures');
 /**
  * Files in `test-fixtures/` that are not per-hand wire fixtures.
  *
- * `replay.json` is a whole game in `ReplayLog` shape ([M5]) and has none of the fields below; it
+ * `replay.json` is a whole game in the server's old `ReplayLog` shape and has none of the fields below; it
  * is loaded by {@link loadReplayFixture}. Naming it here rather than pattern-matching means a new
  * emitted file breaks the build until someone decides which kind it is.
  */

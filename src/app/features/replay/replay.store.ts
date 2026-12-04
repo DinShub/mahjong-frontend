@@ -3,13 +3,22 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import type { GameEvent, Seat } from '@contracts/actions';
 import { project } from '@contracts/project';
 import type { Viewer } from '@contracts/project';
-import type { ReplayLog } from '@core/server-contracts/stats';
 import type { PlayerView } from '@contracts/views';
 
 import { SCHEDULER } from '@core/time/scheduler';
 import type { TimerHandle } from '@core/time/scheduler';
 
 import { applyEvent, viewFromGameStart } from '@features/game/state/apply-event';
+import type { GameLog } from '@features/game/table/game-log';
+
+/**
+ * What the viewer needs of a game: its events, unredacted, and where each hand starts and ends.
+ *
+ * **[M4.7]** A stored game replayed locally (`replayGame`), where it was the server's `ReplayLog`
+ * (`core/server-contracts/`, deleted in M4.7). The fields kept are the ones the viewer
+ * reads, so a test can still hand in a small log of its own.
+ */
+export type ReplaySource = Pick<GameLog, 'gameId' | 'players' | 'events' | 'hands'>;
 
 /**
  * Who the board is drawn for. A `Seat` redacts to what that seat saw at the time; `'all'` shows
@@ -47,7 +56,7 @@ const STEP_MS = 700;
 export class ReplayStore {
   private readonly scheduler = inject(SCHEDULER);
 
-  private readonly _log = signal<ReplayLog | null>(null);
+  private readonly _log = signal<ReplaySource | null>(null);
   private readonly _cursor = signal(0);
   private readonly _viewer = signal<ReplayViewer>(0);
   /** The seat the board faces. Follows {@link _viewer} except while it is `all`. */
@@ -56,6 +65,8 @@ export class ReplayStore {
   private readonly _speed = signal<ReplaySpeed>(1);
   private readonly _error = signal<string | null>(null);
   private readonly _loading = signal(false);
+  /** The event index of a result overlay put away with *Continue* (UX-09). */
+  private readonly _dismissed = signal<number | null>(null);
 
   private timer: TimerHandle | null = null;
 
@@ -135,7 +146,9 @@ export class ReplayStore {
       index--
     ) {
       const event = log.events[index];
-      if (event?.t === 'agari' || event?.t === 'ryuukyoku') return event;
+      if (event?.t === 'agari' || event?.t === 'ryuukyoku') {
+        return this._dismissed() === index ? null : event;
+      }
     }
     return null;
   });
@@ -148,15 +161,16 @@ export class ReplayStore {
    * Open a log.
    *
    * **[S02]** This fetched the log from the server's `GET /replays/:gameId` until the server was
-   * retired. A stored game's log is rebuilt locally now, by replaying its actions, and handed in;
-   * M4.7 builds the review screen on that and drops `ReplayLog` itself.
+   * retired. A stored game's log is rebuilt locally now, by replaying its actions, and handed in
+   * (M4.7, the review screen).
    */
-  open(log: ReplayLog): void {
+  open(log: ReplaySource): void {
     this.pause();
     this._error.set(null);
     this._loading.set(false);
     this._log.set(log);
     this._cursor.set(0);
+    this._dismissed.set(null);
     // A replay opens on the first human seat, because that is whose game it usually is.
     const human = log.players.findIndex((player) => !player.isBot);
     this.setViewer(human < 0 ? 0 : (human as Seat));
@@ -178,7 +192,35 @@ export class ReplayStore {
 
   seek(cursor: number): void {
     this._cursor.set(Math.max(0, Math.min(cursor, this.total())));
+    this._dismissed.set(null);
     if (this.atEnd()) this.pause();
+  }
+
+  /**
+   * **[UX-09]** *Continue* on a result overlay: on to the next hand's deal, as the live game goes
+   * on; after the last hand, the result is put away and the board stays where it is.
+   */
+  continueFromResult(): void {
+    const log = this._log();
+    const hand = this.currentHand();
+    if (log === null || hand === null) return;
+    this.pause();
+    const next = log.hands[log.hands.indexOf(hand) + 1];
+    if (next !== undefined) {
+      this.seek(next.startEvent);
+      return;
+    }
+    for (
+      let index = Math.min(this._cursor(), hand.endEvent - 1);
+      index >= hand.startEvent;
+      index--
+    ) {
+      const event = log.events[index];
+      if (event?.t === 'agari' || event?.t === 'ryuukyoku') {
+        this._dismissed.set(index);
+        return;
+      }
+    }
   }
 
   step(delta = 1): void {

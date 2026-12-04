@@ -190,7 +190,11 @@ export const CALL_PRIORITY: Readonly<Record<'ron' | 'pon' | 'daiminkan' | 'chi' 
 // Rules
 // ---------------------------------------------------------------------------
 
-export type GameLength = 'tonpuusen' | 'hanchan';
+/**
+ * **[M4.1]** `one-hand` is the trainer's shortest game (`SPEC.md` §7.3): it ends when its first hand
+ * settles. An abortive draw voids that hand and it is dealt again, as in any length.
+ */
+export type GameLength = 'one-hand' | 'tonpuusen' | 'hanchan';
 
 export type RuleProfile = 'standard';
 

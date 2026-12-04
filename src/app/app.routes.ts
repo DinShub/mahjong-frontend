@@ -26,6 +26,13 @@ export const routes: Routes = [
     loadComponent: () => import('@features/game/game.component').then((m) => m.GameComponent),
   },
   {
+    // M4.1: length, bots, coach mode and Fast bots, then `/play?new=1&…`.
+    path: 'play/new',
+    title: 'New game · Mahjong Trainer',
+    loadComponent: () =>
+      import('@features/game/setup/game-setup.component').then((m) => m.GameSetupComponent),
+  },
+  {
     path: 'drills',
     title: 'Drills · Mahjong Trainer',
     loadComponent: () =>
@@ -40,24 +47,15 @@ export const routes: Routes = [
       import('@features/drills/drill-session.component').then((m) => m.DrillSessionComponent),
   },
   {
+    // M4.7: the id is the component's input (`withComponentInputBinding`).
     path: 'review/:id',
     title: 'Review · Mahjong Trainer',
-    loadComponent: placeholder,
-    data: {
-      title: 'Review',
-      blurb: 'Every decision you made in a game, with the better move and why.',
-      milestone: 'M4',
-    },
+    loadComponent: () => import('@features/review/review.component').then((m) => m.ReviewComponent),
   },
   {
     path: 'games',
     title: 'Games · Mahjong Trainer',
-    loadComponent: placeholder,
-    data: {
-      title: 'Games',
-      blurb: 'Every game you have played, to review or delete.',
-      milestone: 'M4',
-    },
+    loadComponent: () => import('@features/games/games.component').then((m) => m.GamesComponent),
   },
   {
     path: 'progress',

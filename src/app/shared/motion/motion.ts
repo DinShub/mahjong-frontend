@@ -84,7 +84,9 @@ export const MOTIONS: Readonly<Record<MotionName, Motion>> = {
     keyframes: [
       { transform: 'translateY(-40px) rotate(0deg)', opacity: 0 },
       { transform: 'translateY(-8px) rotate(90deg)', opacity: 1, offset: 0.6 },
-      { transform: 'none' },
+      // UX-04: end where the tile rests — rotated (tile.component's `:host(.rotated)`). Ending
+      // on `none` un-rotated it over the last 40 % and snapped it back when the animation let go.
+      { transform: 'translateY(0) rotate(90deg)' },
     ],
     duration: 500,
     easing: ARC_OUT,

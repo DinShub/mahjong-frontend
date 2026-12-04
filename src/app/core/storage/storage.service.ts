@@ -1,16 +1,10 @@
 import { Injectable, InjectionToken, inject } from '@angular/core';
 
-import {
-  allRecords,
-  committed,
-  deleteRecord,
-  getRecord,
-  openDatabase,
-  putRecord,
-} from './database';
+import { allRecords, committed, getRecord, openDatabase, putRecord } from './database';
 import type {
   AttemptRecord,
   CuratedProgressRecord,
+  DecisionRecord,
   GameRecord,
   MetaRecord,
   SrsCardRecord,
@@ -35,6 +29,19 @@ export interface PersistenceRecord {
 }
 
 const PERSISTENCE_KEY = 'persistence';
+
+/** Delete a game's decisions from `fromIndex` on, inside a transaction that has `decisions`. */
+function deleteDecisions(transaction: IDBTransaction, gameId: string, fromIndex: number): void {
+  const index = transaction.objectStore('decisions').index('gameId');
+  // A bare key is a query of that one key; no `IDBKeyRange` global needed (a test's factory has none).
+  const cursor = index.openCursor(gameId);
+  cursor.onsuccess = () => {
+    const at = cursor.result;
+    if (at === null) return;
+    if ((at.value as DecisionRecord).actionIndex >= fromIndex) at.delete();
+    at.continue();
+  };
+}
 
 /**
  * Everything the app keeps, behind one lazily opened IndexedDB connection.
@@ -99,8 +106,100 @@ export class StorageService {
     await putRecord(await this.db(), 'games', record);
   }
 
+  /**
+   * **[M4.6]** Delete a game and its decisions, in one transaction. Its cards stay: a card holds
+   * its own position (`SPEC.md` §5.4), and a mistake worth practising does not stop being one
+   * because the game it came from was tidied away (AC-R5).
+   */
   async deleteGame(id: string): Promise<void> {
-    await deleteRecord(await this.db(), 'games', id);
+    const db = await this.db();
+    const transaction = db.transaction(['games', 'decisions'], 'readwrite');
+    transaction.objectStore('games').delete(id);
+    deleteDecisions(transaction, id, 0);
+    await committed(transaction);
+  }
+
+  /**
+   * **[M4.4]** Take back: the game cut to before the decision, and every decision from there on
+   * forgotten, in one transaction. Cards stay — the mistake was made, and practising it is the
+   * point of the card even though the game no longer contains it.
+   */
+  async takeBack(record: GameRecord, fromIndex: number): Promise<void> {
+    const db = await this.db();
+    const transaction = db.transaction(['games', 'decisions'], 'readwrite');
+    transaction.objectStore('games').put(record);
+    deleteDecisions(transaction, record.id, fromIndex);
+    await committed(transaction);
+  }
+
+  // -------------------------------------------------------------------------
+  // Decisions (M4.2, M4.5)
+  // -------------------------------------------------------------------------
+
+  /**
+   * One graded decision and the card it makes, in one transaction (the `recordAnswer` pattern):
+   * a closed tab never leaves a card with no decision behind it, or a mistake with no card.
+   */
+  async recordDecision(entry: {
+    decision: DecisionRecord;
+    card?: {
+      id: string;
+      update: (stored: SrsCardRecord | undefined) => SrsCardRecord;
+    };
+  }): Promise<{ card: SrsCardRecord | null }> {
+    const db = await this.db();
+    const transaction = db.transaction(['decisions', 'srsCards'], 'readwrite');
+    let card: SrsCardRecord | null = null;
+    let failure: unknown = null;
+    const guard =
+      (step: () => void): (() => void) =>
+      () => {
+        try {
+          step();
+        } catch (error) {
+          failure ??= error;
+          transaction.abort();
+        }
+      };
+    guard(() => {
+      transaction.objectStore('decisions').put(entry.decision);
+      const update = entry.card;
+      if (update === undefined) return;
+      const cards = transaction.objectStore('srsCards');
+      const read = cards.get(update.id);
+      read.onsuccess = guard(() => {
+        card = update.update(read.result as SrsCardRecord | undefined);
+        cards.put(card);
+      });
+    })();
+    try {
+      await committed(transaction);
+    } catch (error) {
+      throw failure ?? error;
+    }
+    if (failure !== null) throw failure;
+    return { card };
+  }
+
+  /** A game's decisions, in the order they were made. */
+  async decisionsFor(gameId: string): Promise<DecisionRecord[]> {
+    const decisions = await allRecords(await this.db(), 'decisions', 'gameId', gameId);
+    return decisions.sort((a, b) => a.actionIndex - b.actionIndex);
+  }
+
+  /** Every stored decision, every game. */
+  async allDecisions(): Promise<DecisionRecord[]> {
+    return allRecords(await this.db(), 'decisions');
+  }
+
+  /** Decisions written in bulk (review fills in any the game did not get round to grading). */
+  async putDecisions(decisions: readonly DecisionRecord[]): Promise<void> {
+    if (decisions.length === 0) return;
+    const db = await this.db();
+    const transaction = db.transaction('decisions', 'readwrite');
+    const store = transaction.objectStore('decisions');
+    for (const decision of decisions) store.put(decision);
+    await committed(transaction);
   }
 
   /** Every game, newest first. */

@@ -8,6 +8,8 @@ import { SettingsService } from '@core/settings/settings.service';
 import { TileComponent } from '@shared/tiles/tile.component';
 import { limitName, yakuName } from '@shared/yaku/yaku-names';
 
+import { FocusTrapDirective } from '@shared/a11y/focus-trap.directive';
+
 import { MeldsComponent } from '../render/melds.component';
 
 interface YakuRow {
@@ -28,6 +30,8 @@ interface YakuRow {
 @Component({
   selector: 'mj-agari-overlay',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // A11Y-07: the overlay is the dialog, so the trap goes on its host.
+  hostDirectives: [FocusTrapDirective],
   imports: [MeldsComponent, TileComponent],
   host: {
     class: 'mj-overlay',

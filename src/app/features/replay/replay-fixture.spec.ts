@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ReplayLog } from '@core/server-contracts/stats';
+import type { Placement } from '@contracts/actions';
 
 import { loadReplayFixture } from '@features/game/state/fixtures';
+
+import type { ReplaySource } from './replay.store';
 
 /**
  * The published replay, end to end.
@@ -15,7 +17,7 @@ import { loadReplayFixture } from '@features/game/state/fixtures';
  * seed verification along with the server.)
  */
 describe('the published replay fixture', () => {
-  const log = loadReplayFixture() as ReplayLog;
+  const log = loadReplayFixture() as ReplaySource & { placements: Placement[] };
 
   it('is a whole game: events, hands, four players and their placings', () => {
     expect(log.events.length).toBeGreaterThan(100);

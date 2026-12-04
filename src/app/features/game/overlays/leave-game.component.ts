@@ -1,12 +1,6 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  effect,
-  input,
-  output,
-  viewChild,
-} from '@angular/core';
-import type { ElementRef } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+
+import { FocusTrapDirective } from '@shared/a11y/focus-trap.directive';
 
 /**
  * Leaving a game in progress.
@@ -21,6 +15,7 @@ import type { ElementRef } from '@angular/core';
 @Component({
   selector: 'mj-leave-game',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FocusTrapDirective],
   template: `
     <button
       type="button"
@@ -34,8 +29,10 @@ import type { ElementRef } from '@angular/core';
 
     @if (confirming()) {
       <div class="scrim" aria-hidden="true"></div>
+      <!-- A11Y-07: focus moves to Leave, cannot Tab out, and returns to the trigger on close. -->
       <div
         class="modal"
+        mjFocusTrap
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="mj-leave-title"
@@ -51,9 +48,9 @@ import type { ElementRef } from '@angular/core';
         </p>
         <div class="row">
           <button
-            #confirmButton
             type="button"
             class="primary"
+            data-autofocus
             data-testid="leave-confirm-yes"
             (click)="confirm.emit()"
           >
@@ -191,15 +188,4 @@ export class LeaveGameComponent {
   readonly open = output<void>();
   readonly dismiss = output<void>();
   readonly confirm = output<void>();
-
-  private readonly confirmButton = viewChild<ElementRef<HTMLButtonElement>>('confirmButton');
-
-  constructor() {
-    // Move focus into the dialog when it opens. Without it focus stays on the trigger *behind* the
-    // scrim, so the first Tab walks the board rather than the two answers — and a screen reader is
-    // left reading a board the player can no longer act on.
-    effect(() => {
-      if (this.confirming()) this.confirmButton()?.nativeElement.focus();
-    });
-  }
 }

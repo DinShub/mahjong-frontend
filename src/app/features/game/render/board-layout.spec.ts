@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  COACH_BOX,
   DIAL_BOX,
   LANDSCAPE_TRAY,
   PLATE_CORNER,
+  PORTRAIT_COACH_BOX,
+  PORTRAIT_SELF_BOX,
   PORTRAIT_TRAY,
+  PORTRAIT_TRAY_LEFT,
+  PORTRAIT_TRAY_TOP,
+  PORTRAIT_WAITS_BOX,
+  SELF_BOX,
+  TRAY_LEFT,
+  TRAY_TOP,
+  WAITS_BOX,
   plateBox,
   pondBox,
   rackBox,
@@ -124,3 +134,69 @@ for (const [name, geometry] of [
     });
   });
 }
+
+/** A box inside the tray, moved onto the stage. */
+function onStage(rect: Rect, left: number, top: number): Rect {
+  return {
+    left: rect.left + left,
+    top: rect.top + top,
+    right: rect.right + left,
+    bottom: rect.bottom + top,
+  };
+}
+
+describe('the stage around the tray', () => {
+  const stages = [
+    {
+      name: 'landscape',
+      geometry: LANDSCAPE_TRAY,
+      left: TRAY_LEFT,
+      top: TRAY_TOP,
+      waits: WAITS_BOX,
+      self: SELF_BOX,
+      coach: COACH_BOX,
+    },
+    {
+      name: 'portrait',
+      geometry: PORTRAIT_TRAY,
+      left: PORTRAIT_TRAY_LEFT,
+      top: PORTRAIT_TRAY_TOP,
+      waits: PORTRAIT_WAITS_BOX,
+      self: PORTRAIT_SELF_BOX,
+      coach: PORTRAIT_COACH_BOX,
+    },
+  ] as const;
+
+  for (const stage of stages) {
+    const ownPond = onStage(pond(stage.geometry, POS_BOTTOM), stage.left, stage.top);
+
+    // UX-06: the waits strip once sat over the bottom of your own pond, where your latest discards
+    // are — the row you read to know what you can still win on.
+    it(`keeps the waits strip off your own pond (${stage.name})`, () => {
+      expect(overlap(rectOf(stage.waits), ownPond)).toBe(false);
+    });
+
+    it(`keeps your hand off your own pond and off the waits strip (${stage.name})`, () => {
+      expect(overlap(rectOf(stage.self), ownPond)).toBe(false);
+      if (stage.name === 'portrait') {
+        expect(overlap(rectOf(stage.self), rectOf(stage.waits))).toBe(false);
+      }
+    });
+
+    // M4.4: a flag rings the discard in your pond; Mochi must not cover it.
+    it(`keeps the coach off your own pond (${stage.name})`, () => {
+      expect(overlap(rectOf(stage.coach), ownPond)).toBe(false);
+    });
+  }
+
+  it('keeps the landscape coach beside the tray, clear of every pond', () => {
+    const tray: Rect = {
+      left: TRAY_LEFT,
+      top: TRAY_TOP,
+      right: TRAY_LEFT + LANDSCAPE_TRAY.size,
+      bottom: TRAY_TOP + LANDSCAPE_TRAY.size,
+    };
+    expect(overlap(rectOf(COACH_BOX), tray)).toBe(false);
+    expect(overlap(rectOf(COACH_BOX), rectOf(WAITS_BOX))).toBe(false);
+  });
+});

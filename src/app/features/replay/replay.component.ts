@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import type { OnDestroy, OnInit } from '@angular/core';
+import type { OnDestroy } from '@angular/core';
 
 import type { AgariEvent, RyuukyokuEvent, Seat } from '@contracts/actions';
-import type { ReplayLog } from '@core/server-contracts/stats';
+import type { TileStr } from '@contracts/tiles';
 
 import { ViewportService } from '@core/layout/viewport.service';
 
@@ -27,9 +27,11 @@ import type { ReplaySpeed, ReplayViewer } from './replay.store';
  * `<mj-board>` the live game renders and not a read-only copy of one.
  *
  * **[S02]** The *Verify the wall* button is gone with the server it distrusted (`SPEC.md` §3), and
- * the log is handed in rather than fetched. Nothing routes here until M4.7 builds the review
- * screen on it; until then it is kept compiling and tested so that work starts from a viewer that
- * still works.
+ * the log is handed in rather than fetched.
+ *
+ * **[M4.7]** The board half of the review screen. The store is the *parent's* (`ReviewComponent`
+ * provides it and opens the game in it), so the review's timeline, *Show all hands* and this
+ * transport bar all move one board. A result overlay's *Continue* deals on to the next hand (UX-09).
  */
 @Component({
   selector: 'mj-replay',
@@ -42,7 +44,6 @@ import type { ReplaySpeed, ReplayViewer } from './replay.store';
     RyuukyokuOverlayComponent,
     StageComponent,
   ],
-  providers: [ReplayStore],
   host: {
     class: 'mj-replay',
     '(window:keydown)': 'onKey($event)',
@@ -62,16 +63,34 @@ import type { ReplaySpeed, ReplayViewer } from './replay.store';
       @let view = store.view()!;
       <mj-stage [class.portrait]="viewport.isPortrait()">
         @if (viewport.isPortrait()) {
-          <mj-board-portrait [view]="view" [revealAll]="store.revealAll()" [uraIndicators]="[]" />
+          <mj-board-portrait
+            [view]="view"
+            [revealAll]="store.revealAll()"
+            [uraIndicators]="[]"
+            [betterTile]="betterTile()"
+          />
         } @else {
-          <mj-board [view]="view" [revealAll]="store.revealAll()" [uraIndicators]="[]" />
+          <mj-board
+            [view]="view"
+            [revealAll]="store.revealAll()"
+            [uraIndicators]="[]"
+            [betterTile]="betterTile()"
+          />
         }
 
         @if (agari(); as event) {
-          <mj-agari-overlay [event]="event" [players]="players()" />
+          <mj-agari-overlay
+            [event]="event"
+            [players]="players()"
+            (dismiss)="store.continueFromResult()"
+          />
         }
         @if (ryuukyoku(); as event) {
-          <mj-ryuukyoku-overlay [event]="event" [players]="players()" />
+          <mj-ryuukyoku-overlay
+            [event]="event"
+            [players]="players()"
+            (dismiss)="store.continueFromResult()"
+          />
         }
       </mj-stage>
 
@@ -146,20 +165,22 @@ import type { ReplaySpeed, ReplayViewer } from './replay.store';
         </div>
 
         <div class="row">
-          <div class="group seats" role="group" [attr.aria-label]="labels.viewpoint">
-            @for (option of seatOptions(); track option.value) {
-              <button
-                type="button"
-                class="chip"
-                [class.on]="store.viewer() === option.value"
-                [attr.aria-pressed]="store.viewer() === option.value"
-                [attr.data-testid]="'replay-seat-' + option.value"
-                (click)="store.setViewer(option.value)"
-              >
-                {{ option.label }}
-              </button>
-            }
-          </div>
+          @if (showSeats()) {
+            <div class="group seats" role="group" [attr.aria-label]="labels.viewpoint">
+              @for (option of seatOptions(); track option.value) {
+                <button
+                  type="button"
+                  class="chip"
+                  [class.on]="store.viewer() === option.value"
+                  [attr.aria-pressed]="store.viewer() === option.value"
+                  [attr.data-testid]="'replay-seat-' + option.value"
+                  (click)="store.setViewer(option.value)"
+                >
+                  {{ option.label }}
+                </button>
+              }
+            </div>
+          }
 
           <div class="group" role="group" [attr.aria-label]="labels.speed">
             @for (option of speeds; track option) {
@@ -176,7 +197,9 @@ import type { ReplaySpeed, ReplayViewer } from './replay.store';
             }
           </div>
 
-          <mj-back-link class="back" />
+          @if (showBack()) {
+            <mj-back-link class="back" />
+          }
         </div>
       </div>
     }
@@ -192,7 +215,8 @@ import type { ReplaySpeed, ReplayViewer } from './replay.store';
       */
       grid-template-rows: minmax(0, 1fr) auto;
       grid-template-columns: minmax(0, 1fr);
-      height: 100dvh;
+      /* The review screen sizes it: the whole height beside the panel, most of it above on a phone. */
+      height: 100%;
       width: 100%;
       overflow: hidden;
       background: var(--mj-felt-edge);
@@ -331,12 +355,15 @@ import type { ReplaySpeed, ReplayViewer } from './replay.store';
     }
   `,
 })
-export class ReplayComponent implements OnInit, OnDestroy {
+export class ReplayComponent implements OnDestroy {
   protected readonly store = inject(ReplayStore);
   protected readonly viewport = inject(ViewportService);
-
-  /** The game to show, rebuilt from a stored action list. */
-  readonly log = input.required<ReplayLog>();
+  /** Offer the four seats and *All revealed* (the review has its own *Show all hands* instead). */
+  readonly showSeats = input(true);
+  /** Its own *Back*; the review has one already, beside its title (S06 review, S15). */
+  readonly showBack = input(true);
+  /** The coach's better cut, ringed in the hand (the review's verdict card, M4.7). */
+  readonly betterTile = input<TileStr | null>(null);
 
   protected readonly speeds = SPEEDS;
 
@@ -391,10 +418,6 @@ export class ReplayComponent implements OnInit, OnDestroy {
     return result?.t === 'ryuukyoku' ? result : null;
   });
 
-  ngOnInit(): void {
-    this.store.open(this.log());
-  }
-
   ngOnDestroy(): void {
     this.store.destroy();
   }
@@ -406,7 +429,17 @@ export class ReplayComponent implements OnInit, OnDestroy {
 
   /** Space to play/pause, arrows to step, `[` / `]` for hands — a video player's bindings. */
   protected onKey(event: KeyboardEvent): void {
-    if (event.target instanceof HTMLInputElement) return;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    const target = event.target as HTMLElement | null;
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+    // As on the game screen (UX-01): Space belongs to the focused control, not to play/pause.
+    if (
+      event.key === ' ' &&
+      typeof target?.closest === 'function' &&
+      target.closest('button, a, [role="button"], [role="radio"], [role="checkbox"]') !== null
+    ) {
+      return;
+    }
     switch (event.key) {
       case ' ':
         event.preventDefault();

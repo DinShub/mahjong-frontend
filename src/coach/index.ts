@@ -17,6 +17,7 @@ export * from './waits.js';
 export * from './scoring.js';
 export * from './defense.js';
 export * from './decisions.js';
+export * from './game.js';
 export * from './templates.js';
 export * from './voice.js';
 export * from './selfplay.js';
